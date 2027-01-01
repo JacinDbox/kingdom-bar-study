@@ -164,18 +164,320 @@
       </div>
     </section>
 
-    <!-- TAB 2: ACADEMY (Phase 4 Placeholder with Verified Data Loaded) -->
+    <!-- TAB 2: ACADEMY (Phase 4 Full Engine) -->
     <section id="tab-academy" class="tab-panel">
-      <article class="card">
-        <div class="card-header">
-          <h2>🎓 Academy — Exams, Endless Mode &amp; Flashcards</h2>
-          <span class="pill pill-muted">Next: Phase 4</span>
+      <div class="subtab-bar">
+        <div class="subtab-buttons">
+          <button class="subtab-btn active" data-subtab="quiz">📝 Quiz &amp; Bar Exam</button>
+          <button class="subtab-btn" data-subtab="endless">♾️ Endless Mode</button>
+          <button class="subtab-btn" data-subtab="flashcards">🗂️ Flashcards</button>
+          <button class="subtab-btn" data-subtab="bank">➕ Manage Bank</button>
+          <button class="subtab-btn" data-subtab="weights">⚖️ 2027 Bar Weights</button>
         </div>
-        <p class="muted">Your starter banks are loaded offline and ready for the Phase 4 quiz engine (MCQ, Identification, Bar Essay ALAC, Endless Mode, Custom Exam Builder, and Flashcards).</p>
-        <div id="academyDataSummary" class="summary-grid"></div>
-        <h3 class="subhead">2027 Philippine Bar Subject Weights (Bar Bulletin No. 1-2027)</h3>
-        <div id="subjectsWeightList" class="subjects-grid"></div>
-      </article>
+        <span id="academyStatsBadge" class="pill pill-gold">0 Answered · Best Streak: 0</span>
+      </div>
+
+      <!-- SUBTAB 2A: QUIZ & BAR EXAM SIMULATOR -->
+      <div id="acad-quiz" class="subtab-panel active">
+        <article id="quizSetupCard" class="card">
+          <div class="card-header">
+            <div>
+              <h2>📝 Custom Exam &amp; Drill Builder</h2>
+              <p class="muted small">Mix MCQ, Identification, and ALAC Bar Essays with an optional Examplify-style countdown timer.</p>
+            </div>
+            <span id="quizAvailableCount" class="pill">0 matching items</span>
+          </div>
+
+          <div class="filter-grid">
+            <label class="field-group">
+              <span>Subject</span>
+              <select id="quizSubjectFilter"></select>
+            </label>
+            <label class="field-group">
+              <span>Question Type</span>
+              <select id="quizTypeFilter">
+                <option value="ALL">All Types (Mixed)</option>
+                <option value="mcq">Multiple Choice (MCQ · +10 🪙)</option>
+                <option value="identification">Identification (+20 🪙)</option>
+                <option value="bar_essay">Bar Essay ALAC (+75–100 🪙)</option>
+              </select>
+            </label>
+            <label class="field-group">
+              <span>Question Count</span>
+              <select id="quizCountFilter">
+                <option value="ALL">All Matching</option>
+                <option value="5">5 Questions</option>
+                <option value="10">10 Questions</option>
+                <option value="20">20 Questions (Full Bar Set)</option>
+              </select>
+            </label>
+            <label class="field-group">
+              <span>Exam Timer</span>
+              <select id="quizTimerFilter">
+                <option value="0">Untimed Practice</option>
+                <option value="15">15 Minutes</option>
+                <option value="30">30 Minutes</option>
+                <option value="60">60 Minutes</option>
+                <option value="240">4 Hours (Full Bar Session)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="btn-row">
+            <button id="btnStartQuiz" class="btn btn-primary btn-lg">Start Session</button>
+            <button id="btnGoToAddFromQuiz" class="btn btn-secondary">+ Add Custom Question</button>
+          </div>
+        </article>
+
+        <article id="quizRunnerCard" class="card hidden">
+          <div class="card-header">
+            <div>
+              <span id="quizProgressLabel" class="pill">Question 1 of 6</span>
+              <span id="quizTimerPill" class="pill pill-gold hidden">00:00</span>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span id="quizScorePill" class="pill pill-live">Session: +0 🪙</span>
+              <button id="btnQuitQuiz" class="btn btn-ghost btn-sm">Exit</button>
+            </div>
+          </div>
+
+          <div class="progress-track" style="margin-bottom:16px;">
+            <div id="quizProgressBar" class="progress-fill" style="width:0%"></div>
+          </div>
+
+          <div id="quizMetaRow" class="meta-badges"></div>
+          <div id="quizPrompt" class="question-prompt"></div>
+          <div id="quizInputArea"></div>
+          <div id="quizFeedbackBox" class="feedback-box hidden"></div>
+          <div id="quizActionRow" class="btn-row"></div>
+        </article>
+
+        <article id="quizSummaryCard" class="card hidden">
+          <div class="card-header">
+            <h2>🏁 Session Complete</h2>
+          </div>
+          <div id="quizSummaryStats" class="summary-grid"></div>
+          <div class="btn-row">
+            <button id="btnQuizAgain" class="btn btn-primary">Configure New Session</button>
+          </div>
+        </article>
+      </div>
+
+      <!-- SUBTAB 2B: ENDLESS MODE -->
+      <div id="acad-endless" class="subtab-panel">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>♾️ Endless Mode (MCQ &amp; Identification)</h2>
+              <p class="muted small">Continuous randomized recall. Every 5 consecutive correct answers grants a +5 🪙 streak bonus.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <span id="endlessStreakPill" class="pill pill-gold">🔥 Streak: 0</span>
+              <span id="endlessBestPill" class="pill">🏆 Best: 0</span>
+            </div>
+          </div>
+
+          <div class="endless-controls">
+            <select id="endlessSubjectFilter"></select>
+            <button id="btnStartEndless" class="btn btn-primary">Start Endless Run</button>
+            <button id="btnStopEndless" class="btn btn-ghost hidden">End Run</button>
+            <span id="endlessNextBonusHint" class="small muted">5 more correct for +5 🪙 bonus</span>
+          </div>
+        </article>
+
+        <article id="endlessArenaCard" class="card hidden">
+          <div id="endlessMetaRow" class="meta-badges"></div>
+          <div id="endlessPrompt" class="question-prompt"></div>
+          <div id="endlessInputArea"></div>
+          <div id="endlessFeedbackBox" class="feedback-box hidden"></div>
+          <div class="btn-row">
+            <button id="btnNextEndless" class="btn btn-primary hidden">Next Question →</button>
+          </div>
+        </article>
+      </div>
+
+      <!-- SUBTAB 2C: FLASHCARDS -->
+      <div id="acad-flashcards" class="subtab-panel">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>🗂️ Active-Recall Flashcards</h2>
+              <p class="muted small">Review and rate 10 cards to earn +15 🪙 for your village.</p>
+            </div>
+            <span id="fcDeckProgressPill" class="pill pill-gold">Reward Progress: 0 / 10</span>
+          </div>
+
+          <div class="endless-controls" style="margin-bottom:16px;">
+            <select id="fcSubjectFilter"></select>
+            <span id="fcCardCounter" class="pill">Card 0 / 0</span>
+            <button id="btnFcShuffle" class="btn btn-secondary btn-sm">🔀 Shuffle</button>
+          </div>
+
+          <div id="fcCardBox" class="flashcard-box" tabindex="0" role="button" aria-label="Flip flashcard">
+            <div class="flashcard-top">
+              <span id="fcCardFaceBadge" class="pill">FRONT</span>
+              <span id="fcCardSubject" class="pill pill-muted">—</span>
+            </div>
+            <div id="fcCardText" class="flashcard-text">No cards in this filter yet.</div>
+            <div id="fcCardCitation" class="small citation hidden"></div>
+            <div id="fcFlipHint" class="small muted">Tap card or press Flip to reveal answer</div>
+          </div>
+
+          <div class="btn-row" style="justify-content:center; margin-top:16px;">
+            <button id="btnFcFlip" class="btn btn-primary">Flip Card</button>
+          </div>
+
+          <div id="fcRatingRow" class="btn-row hidden" style="justify-content:center; margin-top:12px;">
+            <button id="btnFcAgain" class="btn btn-danger">Again (Review Soon)</button>
+            <button id="btnFcGood" class="btn btn-secondary">Good</button>
+            <button id="btnFcEasy" class="btn btn-gold">Easy (Mastered)</button>
+          </div>
+        </article>
+      </div>
+
+      <!-- SUBTAB 2D: MANAGE PRIVATE BANK (ON-DEVICE INDEXEDDB) -->
+      <div id="acad-bank" class="subtab-panel">
+        <div class="grid-two">
+          <article class="card">
+            <div class="card-header">
+              <h2>➕ Add Private Question</h2>
+              <span class="pill pill-live">Saved Locally Only</span>
+            </div>
+            <form id="addQuestionForm" class="stack-form">
+              <div class="form-row">
+                <label class="field-group">
+                  <span>Type</span>
+                  <select id="addQType">
+                    <option value="mcq">Multiple Choice (MCQ)</option>
+                    <option value="identification">Identification</option>
+                    <option value="bar_essay">Bar Essay (ALAC)</option>
+                  </select>
+                </label>
+                <label class="field-group">
+                  <span>Subject</span>
+                  <select id="addQSubject"></select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="field-group">
+                  <span>Topic</span>
+                  <input type="text" id="addQTopic" placeholder="e.g., Obligations, Jurisdiction" required />
+                </label>
+                <label class="field-group">
+                  <span>Difficulty</span>
+                  <select id="addQDifficulty">
+                    <option value="easy">Easy</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field-group">
+                <span>Question Prompt</span>
+                <textarea id="addQPrompt" rows="3" placeholder="Enter question or Bar fact pattern…" required></textarea>
+              </label>
+
+              <!-- MCQ fields -->
+              <div id="addQChoicesWrap" class="stack-form">
+                <input type="text" id="addQChoiceA" placeholder="Choice A" />
+                <input type="text" id="addQChoiceB" placeholder="Choice B" />
+                <input type="text" id="addQChoiceC" placeholder="Choice C" />
+                <input type="text" id="addQChoiceD" placeholder="Choice D" />
+                <label class="field-group">
+                  <span>Correct Choice</span>
+                  <select id="addQCorrectIndex">
+                    <option value="0">Choice A</option>
+                    <option value="1">Choice B</option>
+                    <option value="2">Choice C</option>
+                    <option value="3">Choice D</option>
+                  </select>
+                </label>
+              </div>
+
+              <!-- Identification fields -->
+              <div id="addQAcceptedWrap" class="stack-form hidden">
+                <label class="field-group">
+                  <span>Accepted Answers (comma-separated)</span>
+                  <input type="text" id="addQAccepted" placeholder="e.g., dolo, deceit, deliberate intent" />
+                </label>
+              </div>
+
+              <!-- Bar Essay fields -->
+              <div id="addQDoctrineWrap" class="stack-form hidden">
+                <label class="field-group">
+                  <span>Suggested Doctrine / Model Answer</span>
+                  <textarea id="addQDoctrine" rows="3" placeholder="Enter controlling rule, case doctrine, or ALAC key points…"></textarea>
+                </label>
+              </div>
+
+              <label class="field-group">
+                <span>Legal Citation / Reference</span>
+                <input type="text" id="addQReference" placeholder="e.g., Civil Code, Art. 1156" />
+              </label>
+
+              <button type="submit" class="btn btn-primary">Save Question to iPad</button>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2>➕ Add Private Flashcard</h2>
+              <span class="pill pill-live">Saved Locally Only</span>
+            </div>
+            <form id="addFlashcardForm" class="stack-form">
+              <label class="field-group">
+                <span>Subject</span>
+                <select id="addFcSubject"></select>
+              </label>
+              <label class="field-group">
+                <span>Front (Question / Codal Prompt)</span>
+                <textarea id="addFcFront" rows="3" placeholder="What are the requisites of…" required></textarea>
+              </label>
+              <label class="field-group">
+                <span>Back (Answer / Rule)</span>
+                <textarea id="addFcBack" rows="3" placeholder="1) ... 2) ... 3) ..." required></textarea>
+              </label>
+              <label class="field-group">
+                <span>Citation (Optional)</span>
+                <input type="text" id="addFcCitation" placeholder="e.g., Rule 39, Sec. 1" />
+              </label>
+              <button type="submit" class="btn btn-primary">Save Flashcard to iPad</button>
+            </form>
+          </article>
+        </div>
+
+        <div class="grid-two">
+          <article class="card">
+            <div class="card-header">
+              <h2>Your Custom Questions</h2>
+              <span class="small muted">Included in ⬇ Backup</span>
+            </div>
+            <ul id="customQuestionsList" class="exam-list"></ul>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2>Your Custom Flashcards</h2>
+              <span class="small muted">Included in ⬇ Backup</span>
+            </div>
+            <ul id="customFlashcardsList" class="exam-list"></ul>
+          </article>
+        </div>
+      </div>
+
+      <!-- SUBTAB 2E: 2027 BAR WEIGHTS & BANK OVERVIEW -->
+      <div id="acad-weights" class="subtab-panel">
+        <article class="card">
+          <div class="card-header">
+            <h2>⚖️ 2027 Philippine Bar Exam Weights &amp; Bank Summary</h2>
+            <span class="pill">Bar Bulletin No. 1-2027</span>
+          </div>
+          <p class="muted small">Cutoff: June 30, 2026 · 20 essay problems per subject · 75% weighted general average to pass.</p>
+          <div id="academyDataSummary" class="summary-grid"></div>
+          <h3 class="subhead">Subject Schedule &amp; Weights</h3>
+          <div id="subjectsWeightList" class="subjects-grid"></div>
+        </article>
+      </div>
     </section>
 
     <!-- TAB 3: BARRACKS (Phase 5 Placeholder with Verified Data Loaded) -->

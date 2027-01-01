@@ -9,7 +9,9 @@
   --gold-soft: rgba(245, 158, 11, 0.16);
   --primary: #3b82f6;
   --green: #10b981;
+  --green-soft: rgba(16, 185, 129, 0.16);
   --red: #ef4444;
+  --red-soft: rgba(239, 68, 68, 0.16);
   --radius: 14px;
 }
 
@@ -146,6 +148,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 14px;
 }
@@ -187,9 +190,15 @@ body {
 }
 
 .pill-live {
-  background: rgba(16, 185, 129, 0.16);
+  background: var(--green-soft);
   border-color: var(--green);
   color: #6ee7b7;
+}
+
+.pill-danger {
+  background: var(--red-soft);
+  border-color: var(--red);
+  color: #fca5a5;
 }
 
 .pill-muted {
@@ -299,32 +308,53 @@ body {
   margin: 0;
 }
 
+.inline-form,
+.stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .inline-form {
   margin-top: 14px;
   padding: 12px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
-.inline-form input,
-.inline-form select {
+input[type="text"],
+input[type="number"],
+input[type="date"],
+select,
+textarea {
   width: 100%;
-  padding: 9px 11px;
+  padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--bg);
   color: var(--text);
-  font-size: 0.92rem;
+  font-size: 0.94rem;
+  font-family: inherit;
+}
+
+textarea {
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.84rem;
+  color: var(--muted);
 }
 
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 10px;
 }
 
 .tree-stage-box {
@@ -374,7 +404,7 @@ body {
 
 .buildings-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
   gap: 12px;
 }
 
@@ -386,6 +416,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* Bug Fix #2: Prevent coin icon wrapping on building buttons */
+.building-card .btn {
+  font-size: 0.78rem;
+  padding: 8px 8px;
+  white-space: nowrap;
 }
 
 .building-top {
@@ -444,6 +481,233 @@ body {
   font-weight: 700;
   color: #fcd34d;
   white-space: nowrap;
+}
+
+/* ---------- Phase 4: Academy Styles ---------- */
+.subtab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.subtab-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.subtab-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  padding: 8px 13px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.subtab-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.subtab-panel {
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.subtab-panel.active {
+  display: flex;
+}
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.endless-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.endless-controls select {
+  width: auto;
+  min-width: 220px;
+}
+
+.meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.question-prompt {
+  font-family: "New York", Georgia, serif;
+  font-size: 1.15rem;
+  line-height: 1.65;
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+
+.choices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.choice-btn {
+  text-align: left;
+  width: 100%;
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.96rem;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.choice-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.choice-btn.correct {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: #d1fae5;
+}
+
+.choice-btn.wrong {
+  background: var(--red-soft);
+  border-color: var(--red);
+  color: #fee2e2;
+}
+
+.choice-letter {
+  font-weight: 700;
+  color: var(--gold);
+  min-width: 22px;
+}
+
+.id-input-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.id-input-row input {
+  flex: 1;
+  min-width: 240px;
+}
+
+.essay-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.essay-textarea {
+  font-family: "New York", Georgia, serif;
+  font-size: 1rem;
+  min-height: 200px;
+}
+
+.feedback-box {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.feedback-box.correct {
+  border-color: var(--green);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.feedback-box.wrong {
+  border-color: var(--red);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.feedback-box.info {
+  border-color: var(--gold);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.rubric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.rubric-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.rubric-item input {
+  width: auto;
+}
+
+.flashcard-box {
+  min-height: 240px;
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.flashcard-box.flipped {
+  border-color: var(--gold);
+  background: #10192e;
+}
+
+.flashcard-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.flashcard-text {
+  font-family: "New York", Georgia, serif;
+  font-size: 1.28rem;
+  line-height: 1.6;
+  text-align: center;
+  padding: 12px 8px;
 }
 
 .summary-grid {

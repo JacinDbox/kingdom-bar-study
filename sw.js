@@ -1,4 +1,4 @@
-const CACHE_NAME = 'juriskeep-v1';
+const CACHE_NAME = 'juriskeep-v2';
 
 const CORE_ASSETS = [
   './',
@@ -41,7 +41,6 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) {
-        // Refresh cache quietly in background when online
         fetch(event.request)
           .then((response) => {
             if (response && response.status === 200 && response.type === 'basic') {
