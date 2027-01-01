@@ -1,0 +1,14 @@
+{
+  "source": "Supreme Court of the Philippines Bar Bulletin No. 1-2027 (September 16, 2026)",
+  "cutoffDate": "2026-06-30",
+  "passingWeightedAverage": 75,
+  "essayProblemsPerSubject": 20,
+  "subjects": [
+    { "id": "POL", "name": "Political and Public International Law", "weightPercent": 15, "examDate": "2027-09-05", "session": "AM", "colorHex": "#3b82f6" },
+    { "id": "COMTAX", "name": "Commercial and Taxation Laws", "weightPercent": 20, "examDate": "2027-09-05", "session": "PM", "colorHex": "#d97706" },
+    { "id": "CIV", "name": "Civil Law and Land Titles and Deeds", "weightPercent": 20, "examDate": "2027-09-08", "session": "AM", "colorHex": "#10b981" },
+    { "id": "LAB", "name": "Labor Law and Social Legislation", "weightPercent": 10, "examDate": "2027-09-08", "session": "PM", "colorHex": "#a855f7" },
+    { "id": "CRIM", "name": "Criminal Law", "weightPercent": 10, "examDate": "2027-09-12", "session": "AM", "colorHex": "#ef4444" },
+    { "id": "REM", "name": "Remedial Law, Legal and Judicial Ethics, with Practical Exercises", "weightPercent": 25, "examDate": "2027-09-12", "session": "PM", "colorHex": "#64748b" }
+  ]
+}

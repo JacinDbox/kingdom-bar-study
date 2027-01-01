@@ -1,0 +1,39 @@
+{
+  "version": "1.0",
+  "notes": "Starter defaults synced to Master Spec Section 4. Safe to tweak anytime.",
+  "studyGate": {
+    "minMinutesToUnlockUpgrades": 15,
+    "coinsPerMinuteClockedIn": 2
+  },
+  "rewards": {
+    "mcqCorrect": 10,
+    "mcqParticipation": 2,
+    "identificationCorrect": 20,
+    "barEssayCompleted": 75,
+    "barEssayRubricMaxBonus": 25,
+    "endlessStreakInterval": 5,
+    "endlessStreakBonus": 5,
+    "flashcardDeckMinCards": 10,
+    "flashcardDeckReward": 15,
+    "wordOfTheDayDaily": 15,
+    "raidWinSkirmish": 40,
+    "raidWinStandard": 75,
+    "raidWinBoss": 150,
+    "raidCritPhraseBonus": 2
+  },
+  "buildings": [
+    { "id": "courthouse", "name": "Courthouse / Keep", "module": "hub", "icon": "🏛️", "costs": [150, 450, 1200] },
+    { "id": "library", "name": "Library", "module": "digests", "icon": "📚", "costs": [120, 360, 900] },
+    { "id": "barracks", "name": "Barracks", "module": "raids", "icon": "⚔️", "costs": [150, 420, 1050] },
+    { "id": "academy", "name": "Academy", "module": "exams", "icon": "🎓", "costs": [180, 500, 1250] },
+    { "id": "clocktower", "name": "Clocktower", "module": "timer_calendar", "icon": "🕰️", "costs": [100, 300, 800] }
+  ],
+  "townTreeStages": [
+    { "stage": 1, "name": "Sprout", "sprite": "tree_stage_01.png", "icon": "🌱", "minCumulativeHours": 0 },
+    { "stage": 2, "name": "Sapling", "sprite": "tree_stage_02.png", "icon": "🌿", "minCumulativeHours": 2 },
+    { "stage": 3, "name": "Young Tree", "sprite": "tree_stage_03.png", "icon": "🪴", "minCumulativeHours": 10 },
+    { "stage": 4, "name": "Blooming Tree", "sprite": "tree_stage_04.png", "icon": "🌳", "minCumulativeHours": 30 },
+    { "stage": 5, "name": "Grand Study Tree", "sprite": "tree_stage_05.png", "icon": "🌲", "minCumulativeHours": 75 },
+    { "stage": 6, "name": "Radiant Crown", "sprite": "tree_stage_06.png", "icon": "✨🌳✨", "minCumulativeHours": 150 }
+  ]
+}

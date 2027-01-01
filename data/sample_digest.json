@@ -1,0 +1,28 @@
+{
+  "digests": [
+    {
+      "id": "DIG-001",
+      "title": "Oposa v. Factoran, Jr.",
+      "grNumber": "G.R. No. 101083",
+      "date": "1993-07-30",
+      "ponente": "Davide, Jr., J. (En Banc)",
+      "subjectId": "POL",
+      "facts": "Minors represented by their parents and the Philippine Ecological Network, Inc. (PENI) filed a class suit (Civil Case No. 90-777) in RTC Makati, Branch 66 against DENR Secretary Fulgencio S. Factoran, Jr. They sought cancellation of all existing Timber Licensing Agreements (TLAs) and a halt to processing new TLAs, invoking the constitutional right to a balanced and healthful ecology on behalf of their generation and generations yet unborn. The RTC dismissed the complaint for failure to state a cause of action and for raising a political question.",
+      "issue": "Whether petitioner-minors have legal standing (locus standi) and a cause of action to file a class suit for themselves and succeeding generations to cancel existing TLAs and prevent impairment of Philippine rainforests.",
+      "ruling": "Yes. The Supreme Court set aside the RTC's dismissal for grave abuse of discretion, holding that the minors had legal personality to sue as a class for themselves, their generation, and succeeding generations.",
+      "doctrine": "Intergenerational responsibility: petitioner-minors may sue on behalf of succeeding generations insofar as the constitutional right to a balanced and healthful ecology is concerned."
+    },
+    {
+      "id": "DIG-002",
+      "title": "Tanada v. Tuvera",
+      "grNumber": "G.R. No. L-63915",
+      "date": "1986-12-29",
+      "ponente": "Cruz, J. (En Banc)",
+      "subjectId": "POL",
+      "facts": "Motion for reconsideration of the April 24, 1985 decision (136 SCRA 27) in a mandamus petition filed by Lorenzo M. Tanada, Abraham F. Sarmiento, and MABINI to compel publication of presidential decrees, letters of instructions, proclamations, executive orders, and administrative orders in the Official Gazette. The government argued publication was not mandatory where decrees provided they took effect immediately upon approval.",
+      "issue": "Whether full publication in the Official Gazette is indispensable for laws and presidential issuances of public nature or general applicability to become valid and enforceable.",
+      "ruling": "Yes. The Supreme Court ruled that publication in full in the Official Gazette is mandatory and indispensable as a requirement of due process and public notice (146 SCRA 446).",
+      "doctrine": "Publication cannot be omitted even when a law specifies its own immediate effectivity; presidential issuances of general application that have not been published have no force and effect."
+    }
+  ]
+}

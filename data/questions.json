@@ -1,0 +1,85 @@
+{
+  "questions": [
+    {
+      "id": "CIV-MCQ-001",
+      "subjectId": "CIV",
+      "topic": "Obligations - General Provisions",
+      "type": "mcq",
+      "difficulty": "easy",
+      "prompt": "Under Article 1156 of the Civil Code, an obligation is a juridical necessity:",
+      "choices": [
+        "To give, to do, or not to do",
+        "To pay, to compensate, or to novate",
+        "To consent, to deliver, and to warrant",
+        "To contract, to rescind, or to ratify"
+      ],
+      "correctAnswer": "To give, to do, or not to do",
+      "reference": "Civil Code, Art. 1156",
+      "coinReward": 10
+    },
+    {
+      "id": "CIV-MCQ-002",
+      "subjectId": "CIV",
+      "topic": "Obligations - Determinate Thing",
+      "type": "mcq",
+      "difficulty": "medium",
+      "prompt": "Under Article 1166 of the Civil Code, what does the obligation to give a determinate thing include even if not mentioned?",
+      "choices": [
+        "Only its civil fruits",
+        "All its accessions and accessories",
+        "Future substitutions agreed verbally",
+        "Only accessories affixed before demand"
+      ],
+      "correctAnswer": "All its accessions and accessories",
+      "reference": "Civil Code, Art. 1166",
+      "coinReward": 10
+    },
+    {
+      "id": "CRIM-ID-001",
+      "subjectId": "CRIM",
+      "topic": "Felonies",
+      "type": "identification",
+      "difficulty": "easy",
+      "prompt": "Under Article 3 of the Revised Penal Code (Act No. 3815), what term denotes felonies committed with deliberate intent?",
+      "acceptedAnswers": ["deceit", "dolo", "deceit (dolo)"],
+      "reference": "Revised Penal Code, Act No. 3815, Art. 3",
+      "coinReward": 20
+    },
+    {
+      "id": "CIV-ID-002",
+      "subjectId": "CIV",
+      "topic": "Conditional Obligations",
+      "type": "identification",
+      "difficulty": "medium",
+      "prompt": "Under Article 1186 of the Civil Code, when is a condition deemed fulfilled by operation of law?",
+      "acceptedAnswers": [
+        "When the obligor voluntarily prevents its fulfillment",
+        "Voluntary prevention by the obligor"
+      ],
+      "reference": "Civil Code, Art. 1186",
+      "coinReward": 20
+    },
+    {
+      "id": "POL-BAR-001",
+      "subjectId": "POL",
+      "topic": "Publication and Effectivity of Laws",
+      "type": "bar_essay",
+      "difficulty": "medium",
+      "prompt": "An administrative issuance of general applicability states that it takes effect immediately upon approval without being published in the Official Gazette. Is the issuance valid and enforceable? Answer using the ALAC format.",
+      "suggestedDoctrine": "Under Tanada v. Tuvera (G.R. No. L-63915, December 29, 1986), publication in full in the Official Gazette is indispensable for laws and issuances of public nature or general applicability to satisfy due process and give public notice; unpublished issuances of general application have no force and effect.",
+      "reference": "Tanada v. Tuvera, G.R. No. L-63915, Dec. 29, 1986",
+      "coinReward": 75
+    },
+    {
+      "id": "POL-BAR-002",
+      "subjectId": "POL",
+      "topic": "Constitutional Law - Standing and Ecology",
+      "type": "bar_essay",
+      "difficulty": "hard",
+      "prompt": "A group of minors represented by their parents files a class suit seeking cancellation of timber license agreements on behalf of their generation and generations yet unborn. May the trial court dismiss the suit for lack of legal standing? Explain briefly using ALAC.",
+      "suggestedDoctrine": "No. In Oposa v. Factoran, Jr. (G.R. No. 101083, July 30, 1993), the Supreme Court upheld the minors' locus standi and cause of action under the concept of intergenerational responsibility concerning the constitutional right to a balanced and healthful ecology.",
+      "reference": "Oposa v. Factoran, Jr., G.R. No. 101083, July 30, 1993",
+      "coinReward": 75
+    }
+  ]
+}

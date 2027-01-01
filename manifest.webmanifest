@@ -1,0 +1,11 @@
+{
+  "name": "JurisKeep — Kingdom Law Study Hub",
+  "short_name": "JurisKeep",
+  "description": "Offline law school & 2027 Bar review kingdom study hub for iPad.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a"
+}

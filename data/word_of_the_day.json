@@ -1,0 +1,44 @@
+{
+  "entries": [
+    {
+      "id": "WOTD-001",
+      "term": "Dolo",
+      "origin": "Spanish / Criminal Law",
+      "subjectId": "CRIM",
+      "definition": "Deceit; committed when a wrongful act punishable by law is performed with deliberate intent.",
+      "citation": "Revised Penal Code, Act No. 3815, Art. 3"
+    },
+    {
+      "id": "WOTD-002",
+      "term": "Culpa",
+      "origin": "Latin / Criminal Law",
+      "subjectId": "CRIM",
+      "definition": "Fault; occurs when a wrongful act results from imprudence, negligence, lack of foresight, or lack of skill.",
+      "citation": "Revised Penal Code, Act No. 3815, Art. 3"
+    },
+    {
+      "id": "WOTD-003",
+      "term": "Parens patriae",
+      "origin": "Latin (lit. 'parent of the nation')",
+      "subjectId": "POL",
+      "definition": "The State's sovereign capacity and protective role over persons or interests requiring guardianship, invoked in environmental class litigation on behalf of minors.",
+      "citation": "Oposa v. Factoran, Jr., G.R. No. 101083, July 30, 1993"
+    },
+    {
+      "id": "WOTD-004",
+      "term": "Locus standi",
+      "origin": "Latin (lit. 'place of standing')",
+      "subjectId": "POL",
+      "definition": "Legal standing or personality to bring a suit before the courts, upheld for minors suing on behalf of their generation and succeeding generations in Oposa.",
+      "citation": "Oposa v. Factoran, Jr., G.R. No. 101083, July 30, 1993"
+    },
+    {
+      "id": "WOTD-005",
+      "term": "Accessions and accessories",
+      "origin": "Civil Law (Obligations)",
+      "subjectId": "CIV",
+      "definition": "Items automatically included in the obligation to deliver a determinate thing, even though they may not have been expressly mentioned.",
+      "citation": "Civil Code, Art. 1166"
+    }
+  ]
+}

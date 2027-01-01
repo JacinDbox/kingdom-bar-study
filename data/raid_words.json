@@ -1,0 +1,18 @@
+{
+  "phrases": [
+    { "id": "RW-001", "text": "dolo", "subjectId": "CRIM", "difficulty": "easy", "baseDamage": 10, "critBonusCoins": 0 },
+    { "id": "RW-002", "text": "culpa", "subjectId": "CRIM", "difficulty": "easy", "baseDamage": 10, "critBonusCoins": 0 },
+    { "id": "RW-003", "text": "delitos", "subjectId": "CRIM", "difficulty": "easy", "baseDamage": 12, "critBonusCoins": 0 },
+    { "id": "RW-004", "text": "novation", "subjectId": "CIV", "difficulty": "easy", "baseDamage": 14, "critBonusCoins": 0 },
+    { "id": "RW-005", "text": "consignation", "subjectId": "CIV", "difficulty": "medium", "baseDamage": 18, "critBonusCoins": 0 },
+    { "id": "RW-006", "text": "subrogation", "subjectId": "CIV", "difficulty": "medium", "baseDamage": 18, "critBonusCoins": 0 },
+    { "id": "RW-007", "text": "locus standi", "subjectId": "POL", "difficulty": "medium", "baseDamage": 20, "critBonusCoins": 0 },
+    { "id": "RW-008", "text": "parens patriae", "subjectId": "POL", "difficulty": "medium", "baseDamage": 22, "critBonusCoins": 0 },
+    { "id": "RW-009", "text": "unlawful aggression", "subjectId": "CRIM", "difficulty": "medium", "baseDamage": 24, "critBonusCoins": 0 },
+    { "id": "RW-010", "text": "archipelagic doctrine", "subjectId": "POL", "difficulty": "medium", "baseDamage": 26, "critBonusCoins": 0 },
+    { "id": "RW-011", "text": "intergenerational responsibility", "subjectId": "POL", "difficulty": "hard", "baseDamage": 38, "critBonusCoins": 2 },
+    { "id": "RW-012", "text": "ignorantia legis non excusat", "subjectId": "CIV", "difficulty": "hard", "baseDamage": 36, "critBonusCoins": 2 },
+    { "id": "RW-013", "text": "obligations derived from law are not presumed", "subjectId": "CIV", "difficulty": "boss", "baseDamage": 50, "critBonusCoins": 2 },
+    { "id": "RW-014", "text": "juridical necessity to give, to do or not to do", "subjectId": "CIV", "difficulty": "boss", "baseDamage": 52, "critBonusCoins": 2 }
+  ]
+}

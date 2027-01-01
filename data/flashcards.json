@@ -1,0 +1,46 @@
+{
+  "cards": [
+    {
+      "id": "FC-001",
+      "subjectId": "CIV",
+      "front": "Define an obligation under Article 1156 of the Civil Code.",
+      "back": "A juridical necessity to give, to do or not to do.",
+      "citation": "Civil Code, Art. 1156"
+    },
+    {
+      "id": "FC-002",
+      "subjectId": "CIV",
+      "front": "Are obligations derived from law presumed?",
+      "back": "No. Only those expressly determined in the Civil Code or in special laws are demandable.",
+      "citation": "Civil Code, Art. 1158"
+    },
+    {
+      "id": "FC-003",
+      "subjectId": "CIV",
+      "front": "What happens when the obligor voluntarily prevents the fulfillment of a condition?",
+      "back": "The condition shall be deemed fulfilled.",
+      "citation": "Civil Code, Art. 1186"
+    },
+    {
+      "id": "FC-004",
+      "subjectId": "CRIM",
+      "front": "What are the two ways felonies are committed under Article 3 of the Revised Penal Code?",
+      "back": "By means of deceit (dolo) — deliberate intent — or by means of fault (culpa) — imprudence, negligence, lack of foresight, or lack of skill.",
+      "citation": "Revised Penal Code, Act No. 3815, Art. 3"
+    },
+    {
+      "id": "FC-005",
+      "subjectId": "CRIM",
+      "front": "What are the three concurring requisites for valid self-defense?",
+      "back": "1) Unlawful aggression; 2) Reasonable necessity of the means employed to prevent or repel it; 3) Lack of sufficient provocation on the part of the person defending himself.",
+      "citation": "Revised Penal Code, Act No. 3815"
+    },
+    {
+      "id": "FC-006",
+      "subjectId": "POL",
+      "front": "What is the publication rule for laws and issuances of general applicability?",
+      "back": "They must be published in full in the Official Gazette as an indispensable requirement of due process and public notice; unpublished issuances have no force and effect.",
+      "citation": "Tanada v. Tuvera, G.R. No. L-63915, Dec. 29, 1986"
+    }
+  ]
+}

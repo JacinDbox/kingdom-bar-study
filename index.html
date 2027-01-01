@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="JurisKeep" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>JurisKeep — Kingdom Law Study Hub</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-crest">⚖️</span>
+      <div>
+        <h1>JurisKeep</h1>
+        <span id="offlineBadge" class="status-pill">Checking offline cache…</span>
+      </div>
+    </div>
+
+    <div class="hud-stats">
+      <div class="stat-chip" title="Gold Coins">
+        <span>🪙</span>
+        <strong id="hudCoins">0</strong>
+      </div>
+      <div class="stat-chip" title="Total Study Hours">
+        <span>⏳</span>
+        <strong id="hudHours">0.0h</strong>
+      </div>
+      <div class="stat-chip" id="hudGateChip" title="15-Min Study Upgrade Gate">
+        <span id="hudGateIcon">🔒</span>
+        <strong id="hudGateText">Gate Locked</strong>
+      </div>
+      <button class="btn btn-ghost" id="btnExportBackup" title="Download JSON backup to iPad/Drive">⬇ Backup</button>
+      <label class="btn btn-ghost file-label" title="Restore JSON backup">
+        ⬆ Restore
+        <input type="file" id="inputImportBackup" accept="application/json,.json" hidden />
+      </label>
+    </div>
+  </header>
+
+  <nav class="tabbar" role="tablist">
+    <button class="tab-btn active" data-tab="hub">🏰 Village &amp; Hub</button>
+    <button class="tab-btn" data-tab="academy">🎓 Academy</button>
+    <button class="tab-btn" data-tab="barracks">⚔️ Barracks (Raids)</button>
+    <button class="tab-btn" data-tab="library">📚 Library (Digests)</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: VILLAGE & STUDY HUB -->
+    <section id="tab-hub" class="tab-panel active">
+      <div class="grid-two">
+        <!-- Clocktower Study Timer -->
+        <article class="card">
+          <div class="card-header">
+            <h2>🕰️ Clocktower — Study Timer</h2>
+            <span id="timerStateBadge" class="pill pill-muted">Clocked Out</span>
+          </div>
+
+          <div class="timer-display" id="timerDisplay">00:00:00</div>
+
+          <div class="gate-progress-wrap">
+            <div class="progress-meta">
+              <span id="gateProgressLabel">15-min Upgrade Gate: 0:00 / 15:00</span>
+              <span id="sessionCoinsPreview">+0 🪙 pending</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="gateProgressBar" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btnClockToggle" class="btn btn-primary btn-lg">Clock In to Study</button>
+            <button id="btnManualLogToggle" class="btn btn-secondary">+ Log Offline Reading</button>
+          </div>
+
+          <form id="manualLogForm" class="inline-form hidden">
+            <label>
+              Minutes studied off-app (codal/Goodnotes):
+              <input type="number" id="manualMinutesInput" min="1" max="600" value="15" required />
+            </label>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary">Save Minutes</button>
+              <button type="button" id="btnCancelManualLog" class="btn btn-ghost">Cancel</button>
+            </div>
+          </form>
+        </article>
+
+        <!-- Town Tree Growth -->
+        <article class="card">
+          <div class="card-header">
+            <h2>🌳 Town Tree</h2>
+            <span id="treeStageBadge" class="pill pill-gold">Stage 1 · Sprout</span>
+          </div>
+
+          <div class="tree-stage-box">
+            <div id="treeVisual" class="sprite-slot sprite-lg">🌱</div>
+            <div class="tree-info">
+              <p class="tree-title" id="treeStageName">Sprout</p>
+              <p class="muted" id="treeNextHint">Study 2.0h total to reach Sapling</p>
+              <div class="progress-track">
+                <div class="progress-fill fill-green" id="treeProgressBar" style="width: 0%"></div>
+              </div>
+              <p class="small muted" id="treeHoursSummary">0.00 hrs logged across all sessions</p>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- Village Buildings Grid -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>🏰 Kingdom Village</h2>
+            <p class="muted small">Complete a 15-minute study session today to unlock upgrades, then spend coins earned from study &amp; drills.</p>
+          </div>
+          <span id="villageLevelSummary" class="pill">Total Tier: 0 / 15</span>
+        </div>
+
+        <div id="buildingsGrid" class="buildings-grid"></div>
+      </article>
+
+      <div class="grid-two">
+        <!-- Word / Term of the Day -->
+        <article class="card">
+          <div class="card-header">
+            <h2>📜 Word &amp; Term of the Day</h2>
+            <span id="wotdSubjectBadge" class="pill">—</span>
+          </div>
+          <h3 id="wotdTerm" class="wotd-term">Loading…</h3>
+          <p class="small muted" id="wotdOrigin"></p>
+          <p id="wotdDefinition" class="wotd-def"></p>
+          <p class="small citation" id="wotdCitation"></p>
+          <div class="btn-row">
+            <button id="btnClaimWotd" class="btn btn-gold">Claim Daily +15 🪙</button>
+          </div>
+        </article>
+
+        <!-- Exam Calendar -->
+        <article class="card">
+          <div class="card-header">
+            <h2>📅 Upcoming Exam Calendar</h2>
+            <button id="btnToggleExamForm" class="btn btn-secondary btn-sm">+ Add Exam</button>
+          </div>
+
+          <form id="examForm" class="inline-form hidden">
+            <input type="text" id="examTitleInput" placeholder="Exam title (e.g., CivPro Midterm)" required />
+            <div class="form-row">
+              <input type="date" id="examDateInput" required />
+              <select id="examSubjectInput"></select>
+            </div>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary btn-sm">Add to Calendar</button>
+              <button type="button" id="btnCancelExamForm" class="btn btn-ghost btn-sm">Cancel</button>
+            </div>
+          </form>
+
+          <ul id="examList" class="exam-list"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 2: ACADEMY (Phase 4 Placeholder with Verified Data Loaded) -->
+    <section id="tab-academy" class="tab-panel">
+      <article class="card">
+        <div class="card-header">
+          <h2>🎓 Academy — Exams, Endless Mode &amp; Flashcards</h2>
+          <span class="pill pill-muted">Next: Phase 4</span>
+        </div>
+        <p class="muted">Your starter banks are loaded offline and ready for the Phase 4 quiz engine (MCQ, Identification, Bar Essay ALAC, Endless Mode, Custom Exam Builder, and Flashcards).</p>
+        <div id="academyDataSummary" class="summary-grid"></div>
+        <h3 class="subhead">2027 Philippine Bar Subject Weights (Bar Bulletin No. 1-2027)</h3>
+        <div id="subjectsWeightList" class="subjects-grid"></div>
+      </article>
+    </section>
+
+    <!-- TAB 3: BARRACKS (Phase 5 Placeholder with Verified Data Loaded) -->
+    <section id="tab-barracks" class="tab-panel">
+      <article class="card">
+        <div class="card-header">
+          <h2>⚔️ Barracks — Knight Typing Raids</h2>
+          <span class="pill pill-muted">Next: Phase 5</span>
+        </div>
+        <p class="muted">Loaded legal phrases and Latin maxims for Magic Keyboard combat. Typing terms launches Knight attacks and critical hits to earn gold for your village.</p>
+        <div id="raidWordsPreview" class="chip-list"></div>
+      </article>
+    </section>
+
+    <!-- TAB 4: LIBRARY (Phase 5 Placeholder + Digest Reader Preview) -->
+    <section id="tab-library" class="tab-panel">
+      <article class="card">
+        <div class="card-header">
+          <h2>📚 Library — Case Digests &amp; Apple Pencil Notes</h2>
+          <span class="pill pill-muted">Next: Phase 5 (Pencil Overlay)</span>
+        </div>
+        <p class="muted">Starter Supreme Court digests loaded offline. In Phase 5 we will add the toggleable Apple Pencil highlighter layer and custom digest editor.</p>
+        <div id="digestList" class="digest-list"></div>
+      </article>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
