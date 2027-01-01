@@ -1,4 +1,4 @@
-/* JurisKeep — Offline PWA Core (Phases 1–4 + Bug Fixes) */
+/* JurisKeep — Offline PWA Core (Phases 1–5 + Endless Exam Types + Apple Pencil Studio) */
 
 const DB_NAME = 'juriskeep_db';
 const DB_VERSION = 1;
@@ -20,7 +20,6 @@ const DEFAULT_STATE = {
   },
   customExams: [],
   studyLog: [],
-  /* Phase 4 additions (backward-compatible) */
   customQuestions: [],
   customFlashcards: [],
   flashcardReviewedCounter: 0,
@@ -30,6 +29,54 @@ const DEFAULT_STATE = {
     correct: 0,
     bestEndlessStreak: 0,
     essaysCompleted: 0
+  },
+  /* Phase 5 additions (backward-compatible) */
+  customRaidWords: [],
+  customDigests: [],
+  digestAnnotations: {}, // { [digestId]: [{ tool, color, width, alpha, points: [{x, y}] }] }
+  raidStats: {
+    wins: 0,
+    bossesDefeated: 0,
+    bestWpm: 0
+  }
+};
+
+const RAID_TIERS = {
+  skirmish: {
+    id: 'skirmish',
+    label: 'Skirmish Raid',
+    enemyName: 'Goblin Clerk',
+    enemyPrefix: 'enemy_minion',
+    enemyEmoji: '👺',
+    enemyMaxHp: 80,
+    enemyAttackDamage: 12,
+    attackIntervalSec: 14,
+    difficulties: ['easy', 'medium'],
+    rewardKey: 'raidWinSkirmish'
+  },
+  standard: {
+    id: 'standard',
+    label: 'Standard Raid',
+    enemyName: 'Dark Knight',
+    enemyPrefix: 'enemy_darkknight',
+    enemyEmoji: '🛡️',
+    enemyMaxHp: 150,
+    enemyAttackDamage: 16,
+    attackIntervalSec: 12,
+    difficulties: ['easy', 'medium', 'hard'],
+    rewardKey: 'raidWinStandard'
+  },
+  boss: {
+    id: 'boss',
+    label: 'Boss Raid',
+    enemyName: 'Demon Lord',
+    enemyPrefix: 'boss_demonlord',
+    enemyEmoji: '👹',
+    enemyMaxHp: 260,
+    enemyAttackDamage: 20,
+    attackIntervalSec: 11,
+    difficulties: ['medium', 'hard', 'boss'],
+    rewardKey: 'raidWinBoss'
   }
 };
 
@@ -44,8 +91,8 @@ const APP = {
   state: structuredClone(DEFAULT_STATE),
   timerInterval: null,
   swReady: false,
+  swRegistration: null,
 
-  /* Phase 4 live session states */
   quiz: {
     active: false,
     items: [],
@@ -69,6 +116,38 @@ const APP = {
     cards: [],
     index: 0,
     flipped: false
+  },
+  raid: {
+    active: false,
+    tier: null,
+    knightHp: 100,
+    knightMaxHp: 100,
+    enemyHp: 100,
+    enemyMaxHp: 100,
+    pool: [],
+    currentPhrase: null,
+    phraseHadMistake: false,
+    prevInputLen: 0,
+    combo: 0,
+    critCoinsEarned: 0,
+    totalTypedChars: 0,
+    correctTypedChars: 0,
+    startedAt: 0,
+    damageDealt: 0,
+    chargeElapsedMs: 0,
+    tickInterval: null
+  },
+  library: {
+    activeDigestId: null,
+    mode: 'pencil',       // 'pencil' | 'draw' | 'read'
+    tool: 'highlighter',  // 'highlighter' | 'pen' | 'eraser'
+    color: '#fde047',
+    showInk: true,
+    isDrawing: false,
+    activePointerId: null,
+    currentStroke: null,
+    erasedAnything: false,
+    resizeObserver: null
   }
 };
 
@@ -132,11 +211,18 @@ function mergeState(saved) {
       ...DEFAULT_STATE.quizStats,
       ...(saved?.quizStats || {})
     },
+    raidStats: {
+      ...DEFAULT_STATE.raidStats,
+      ...(saved?.raidStats || {})
+    },
     customExams: Array.isArray(saved?.customExams) ? saved.customExams : [],
     studyLog: Array.isArray(saved?.studyLog) ? saved.studyLog : [],
     customQuestions: Array.isArray(saved?.customQuestions) ? saved.customQuestions : [],
     customFlashcards: Array.isArray(saved?.customFlashcards) ? saved.customFlashcards : [],
-    flashcardMastery: saved?.flashcardMastery && typeof saved.flashcardMastery === 'object' ? saved.flashcardMastery : {}
+    flashcardMastery: saved?.flashcardMastery && typeof saved.flashcardMastery === 'object' ? saved.flashcardMastery : {},
+    customRaidWords: Array.isArray(saved?.customRaidWords) ? saved.customRaidWords : [],
+    customDigests: Array.isArray(saved?.customDigests) ? saved.customDigests : [],
+    digestAnnotations: saved?.digestAnnotations && typeof saved.digestAnnotations === 'object' ? saved.digestAnnotations : {}
   };
 }
 
@@ -199,7 +285,6 @@ function showToast(message) {
   toastTimeout = setTimeout(() => el.classList.add('hidden'), 3200);
 }
 
-/* Bug Fix #1: Capture parentNode BEFORE removing missing sprite image */
 function renderSpriteHtml(filename, fallbackEmoji) {
   const safeFile = escapeHtml(filename);
   const safeEmoji = escapeHtml(fallbackEmoji);
@@ -212,6 +297,14 @@ function getAllQuestions() {
 
 function getAllFlashcards() {
   return [...(APP.flashcards?.cards || []), ...(APP.state.customFlashcards || [])];
+}
+
+function getAllRaidWords() {
+  return [...(APP.raidWords?.phrases || []), ...(APP.state.customRaidWords || [])];
+}
+
+function getAllDigests() {
+  return [...(APP.digests?.digests || []), ...(APP.state.customDigests || [])];
 }
 
 function getSubjectColor(subjectId) {
@@ -266,7 +359,8 @@ function renderAll() {
   renderExams();
   renderAcademyOverview();
   renderCustomBankLists();
-  renderPhasePlaceholders();
+  renderBarracksOverview();
+  renderDigestVault();
 }
 
 function renderHud() {
@@ -457,24 +551,7 @@ function renderExams() {
   });
 }
 
-function renderPhasePlaceholders() {
-  document.getElementById('raidWordsPreview').innerHTML = APP.raidWords.phrases.map((p) => `
-    <span class="word-chip">${escapeHtml(p.text)} <span class="muted">(${escapeHtml(p.difficulty)})</span></span>
-  `).join('');
-
-  document.getElementById('digestList').innerHTML = APP.digests.digests.map((d) => `
-    <article class="digest-card">
-      <h3>${escapeHtml(d.title)}</h3>
-      <div class="small muted">${escapeHtml(d.grNumber)} · ${escapeHtml(d.date)} · ${escapeHtml(d.ponente)} · ${escapeHtml(d.subjectId)}</div>
-      <p><strong>Facts:</strong> ${escapeHtml(d.facts)}</p>
-      <p><strong>Issue:</strong> ${escapeHtml(d.issue)}</p>
-      <p><strong>Ruling:</strong> ${escapeHtml(d.ruling)}</p>
-      <p><strong>Doctrine:</strong> ${escapeHtml(d.doctrine)}</p>
-    </article>
-  `).join('');
-}
-
-/* ---------- Phase 4: Academy Overview & Weights ---------- */
+/* ---------- Academy Overview & Weights ---------- */
 function renderAcademyOverview() {
   const qs = getAllQuestions();
   const fcs = getAllFlashcards();
@@ -489,6 +566,7 @@ function renderAcademyOverview() {
     `Reward Progress: ${APP.state.flashcardReviewedCounter % minCards} / ${minCards}`;
 
   updateQuizAvailableCount();
+  updateEndlessAvailableCount();
 
   const mcqCount = qs.filter((q) => q.type === 'mcq').length;
   const idCount = qs.filter((q) => q.type === 'identification').length;
@@ -509,7 +587,7 @@ function renderAcademyOverview() {
   `).join('');
 }
 
-/* ---------- Phase 4: Quiz & Bar Exam Runner ---------- */
+/* ---------- Quiz & Bar Exam Runner ---------- */
 function getFilteredQuizPool() {
   const subj = document.getElementById('quizSubjectFilter').value;
   const type = document.getElementById('quizTypeFilter').value;
@@ -647,7 +725,7 @@ function finishQuizSession() {
   renderAll();
 }
 
-/* Shared Question Input Renderer for both Quiz Runner & Endless Mode */
+/* Shared Question Input Renderer for Quiz Runner & Endless Mode (supports MCQ, ID, and ALAC Essay in both) */
 function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
   container.innerHTML = '';
 
@@ -737,6 +815,11 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
             document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} 🪙`;
           } else {
             APP.endless.sessionCoins += rewardDiff;
+            APP.endless.streak += 1;
+            if (APP.endless.streak > APP.state.quizStats.bestEndlessStreak) {
+              APP.state.quizStats.bestEndlessStreak = APP.endless.streak;
+            }
+            updateEndlessHud();
           }
           await saveState();
           renderHud();
@@ -795,7 +878,8 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
     });
 
     revealBtn.addEventListener('click', () => {
-      if (APP.quiz.answeredCurrent) return;
+      const stateObj = mode === 'quiz' ? APP.quiz : APP.endless;
+      if (stateObj.answeredCurrent) return;
       if (textarea.value.trim().length < 10) {
         showToast('Write at least a brief ALAC answer before revealing the doctrine.');
         return;
@@ -839,25 +923,46 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
       });
 
       claimBtn.addEventListener('click', async () => {
-        if (APP.quiz.answeredCurrent) return;
-        APP.quiz.answeredCurrent = true;
-        const earned = calcTotal();
+        const activeState = mode === 'quiz' ? APP.quiz : APP.endless;
+        if (activeState.answeredCurrent) return;
+        activeState.answeredCurrent = true;
+
+        let earned = calcTotal();
+        let streakNote = '';
+
         checks.forEach((c) => (c.disabled = true));
         claimBtn.disabled = true;
-        claimBtn.textContent = `Claimed +${earned} 🪙 ✓`;
 
-        APP.state.coins += earned;
         APP.state.quizStats.answered += 1;
         APP.state.quizStats.essaysCompleted += 1;
-        APP.quiz.sessionCoins += earned;
-        APP.quiz.essaysDone += 1;
+
+        if (mode === 'quiz') {
+          APP.quiz.sessionCoins += earned;
+          APP.quiz.essaysDone += 1;
+          document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} 🪙`;
+        } else {
+          APP.endless.streak += 1;
+          if (APP.endless.streak > APP.state.quizStats.bestEndlessStreak) {
+            APP.state.quizStats.bestEndlessStreak = APP.endless.streak;
+          }
+          const interval = APP.config.rewards.endlessStreakInterval || 5;
+          const bonus = APP.config.rewards.endlessStreakBonus || 5;
+          if (APP.endless.streak % interval === 0) {
+            earned += bonus;
+            streakNote = ` 🔥 ${APP.endless.streak}-Streak (+${bonus} 🪙)!`;
+          }
+          APP.endless.sessionCoins += earned;
+          updateEndlessHud();
+        }
+
+        APP.state.coins += earned;
+        claimBtn.textContent = `Claimed +${earned} 🪙 ✓`;
 
         await saveState();
-        document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} 🪙`;
         renderHud();
         renderBuildings();
         renderAcademyOverview();
-        showToast(`Bar Essay completed! +${earned} 🪙`);
+        showToast(`Bar Essay completed! +${earned} 🪙${streakNote}`);
         onComplete();
       });
     });
@@ -916,12 +1021,29 @@ async function awardQuestionResult({ q, isCorrect, mode, feedbackEl, extraHtml }
   `;
 }
 
-/* ---------- Phase 4: Endless Mode ---------- */
+/* ---------- Endless Mode (Supports Subject + Exam Type) ---------- */
 function getEndlessPool() {
   const subj = document.getElementById('endlessSubjectFilter').value;
-  return getAllQuestions().filter(
-    (q) => (q.type === 'mcq' || q.type === 'identification') && (subj === 'ALL' || q.subjectId === subj)
-  );
+  const type = document.getElementById('endlessTypeFilter').value;
+
+  return getAllQuestions().filter((q) => {
+    const matchSubj = subj === 'ALL' || q.subjectId === subj;
+    let matchType = true;
+    if (type === 'objective') {
+      matchType = q.type === 'mcq' || q.type === 'identification';
+    } else if (type !== 'ALL') {
+      matchType = q.type === type;
+    }
+    return matchSubj && matchType;
+  });
+}
+
+function updateEndlessAvailableCount() {
+  const count = getEndlessPool().length;
+  const pill = document.getElementById('endlessAvailablePill');
+  if (pill) pill.textContent = `${count} matching`;
+  const btn = document.getElementById('btnStartEndless');
+  if (btn && !APP.endless.active) btn.disabled = count === 0;
 }
 
 function updateEndlessHud() {
@@ -931,13 +1053,13 @@ function updateEndlessHud() {
   document.getElementById('endlessStreakPill').textContent = `🔥 Streak: ${APP.endless.streak}`;
   document.getElementById('endlessBestPill').textContent = `🏆 Best: ${APP.state.quizStats.bestEndlessStreak}`;
   document.getElementById('endlessNextBonusHint').textContent =
-    `${remaining} more correct for +${bonus} 🪙 bonus`;
+    `${remaining} more for +${bonus} 🪙 bonus`;
 }
 
 function startEndlessMode() {
   const pool = getEndlessPool();
   if (!pool.length) {
-    showToast('No MCQ or Identification questions in this subject yet.');
+    showToast('No questions match that subject and exam type yet. Add some in Manage Bank!');
     return;
   }
   APP.endless = {
@@ -987,10 +1109,11 @@ function stopEndlessMode() {
   document.getElementById('endlessArenaCard').classList.add('hidden');
   document.getElementById('btnStartEndless').classList.remove('hidden');
   document.getElementById('btnStopEndless').classList.add('hidden');
+  updateEndlessAvailableCount();
   showToast(`Endless run ended! Earned +${earned} 🪙.`);
 }
 
-/* ---------- Phase 4: Flashcards ---------- */
+/* ---------- Flashcards ---------- */
 function loadFlashcardDeck(shuffle = false) {
   const subj = document.getElementById('fcSubjectFilter').value;
   let cards = getAllFlashcards().filter((c) => subj === 'ALL' || c.subjectId === subj);
@@ -1057,7 +1180,6 @@ async function rateFlashcard(level) {
     showToast(`10 flashcards reviewed! +${reward} 🪙 earned!`);
   }
 
-  // If marked "Again", push it 2 slots ahead for quick re-review
   if (level === 'learning' && APP.fc.cards.length > 2) {
     const insertAt = Math.min(APP.fc.cards.length, APP.fc.index + 3);
     APP.fc.cards.splice(insertAt, 0, card);
@@ -1073,7 +1195,7 @@ async function rateFlashcard(level) {
   renderFlashcard();
 }
 
-/* ---------- Phase 4: Private Bank Manager ---------- */
+/* ---------- Private Bank Manager ---------- */
 function renderCustomBankLists() {
   const qList = document.getElementById('customQuestionsList');
   if (!APP.state.customQuestions.length) {
@@ -1125,6 +1247,643 @@ function renderCustomBankLists() {
       });
     });
   }
+}
+
+/* ---------- Phase 5A: Barracks — Knight Typing Raids ---------- */
+function renderBarracksOverview() {
+  const rs = APP.state.raidStats;
+  document.getElementById('raidStatsBadge').textContent =
+    `${rs.wins} Wins (${rs.bossesDefeated} Bosses) · Best WPM: ${rs.bestWpm}`;
+
+  const allPhrases = getAllRaidWords();
+  document.getElementById('raidPhraseTotalCount').textContent = allPhrases.length;
+  document.getElementById('raidWordsPreview').innerHTML = allPhrases.map((p) => `
+    <span class="word-chip">
+      ${escapeHtml(p.text)} <span class="muted">(${escapeHtml(p.subjectId)} · ${escapeHtml(p.difficulty)})</span>
+      ${p.isCustom ? `<button class="btn btn-ghost btn-sm" style="padding:1px 5px; margin-left:4px;" data-del-rw="${escapeHtml(p.id)}" title="Delete">✕</button>` : ''}
+    </span>
+  `).join('');
+
+  document.querySelectorAll('[data-del-rw]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      APP.state.customRaidWords = APP.state.customRaidWords.filter((x) => x.id !== btn.dataset.delRw);
+      await saveState();
+      renderBarracksOverview();
+      showToast('Custom phrase removed.');
+    });
+  });
+}
+
+function stopRaidLoop() {
+  if (APP.raid.tickInterval) {
+    clearInterval(APP.raid.tickInterval);
+    APP.raid.tickInterval = null;
+  }
+}
+
+function setCombatSprites(knightPose, enemyPose) {
+  const tier = APP.raid.tier;
+  if (!tier) return;
+  document.getElementById('knightSpriteSlot').innerHTML = renderSpriteHtml(`knight_${knightPose}.png`, '🤺');
+  document.getElementById('enemySpriteSlot').innerHTML = renderSpriteHtml(`${tier.enemyPrefix}_${enemyPose}.png`, tier.enemyEmoji);
+}
+
+function startRaid(tierId) {
+  const tier = RAID_TIERS[tierId];
+  if (!tier) return;
+
+  const subjFilter = document.getElementById('raidSubjectFilter').value;
+  const all = getAllRaidWords();
+  let pool = all.filter((p) => {
+    const matchSubj = subjFilter === 'ALL' || p.subjectId === subjFilter;
+    const matchDiff = tier.difficulties.includes(p.difficulty);
+    return matchSubj && matchDiff;
+  });
+
+  // Fallback gracefully so raids always have plenty of phrases
+  if (pool.length < 3) {
+    pool = all.filter((p) => subjFilter === 'ALL' || p.subjectId === subjFilter);
+  }
+  if (!pool.length) pool = all;
+
+  stopRaidLoop();
+  APP.raid = {
+    active: true,
+    tier,
+    knightHp: 100,
+    knightMaxHp: 100,
+    enemyHp: tier.enemyMaxHp,
+    enemyMaxHp: tier.enemyMaxHp,
+    pool: shuffleArray(pool),
+    currentPhrase: null,
+    phraseHadMistake: false,
+    prevInputLen: 0,
+    combo: 0,
+    critCoinsEarned: 0,
+    totalTypedChars: 0,
+    correctTypedChars: 0,
+    startedAt: Date.now(),
+    damageDealt: 0,
+    chargeElapsedMs: 0,
+    tickInterval: null
+  };
+
+  document.getElementById('raidSetupCard').classList.add('hidden');
+  document.getElementById('raidArenaCard').classList.remove('hidden');
+  document.getElementById('raidResultBox').classList.add('hidden');
+  document.getElementById('raidTierBadge').textContent = `${tier.label} · ${tier.enemyName}`;
+  document.getElementById('enemyNameLabel').textContent = tier.enemyName;
+  document.getElementById('raidBattleBanner').textContent = 'Type the legal phrase to strike!';
+
+  const input = document.getElementById('raidTypingInput');
+  input.disabled = false;
+  input.value = '';
+
+  setCombatSprites('idle', 'idle');
+  updateRaidHud();
+  loadNextRaidPhrase();
+
+  APP.raid.tickInterval = setInterval(() => {
+    if (!APP.raid.active) return;
+    APP.raid.chargeElapsedMs += 100;
+    const maxMs = APP.raid.tier.attackIntervalSec * 1000;
+    const pct = Math.min(100, (APP.raid.chargeElapsedMs / maxMs) * 100);
+    document.getElementById('enemyChargeBar').style.width = `${pct}%`;
+
+    updateRaidWpmOnly();
+
+    if (APP.raid.chargeElapsedMs >= maxMs) {
+      APP.raid.chargeElapsedMs = 0;
+      triggerEnemyAttack();
+    }
+  }, 100);
+
+  setTimeout(() => input.focus(), 60);
+}
+
+function loadNextRaidPhrase() {
+  if (!APP.raid.pool.length) {
+    APP.raid.pool = shuffleArray(getAllRaidWords());
+  }
+  APP.raid.currentPhrase = APP.raid.pool.pop();
+  APP.raid.phraseHadMistake = false;
+  APP.raid.prevInputLen = 0;
+
+  const p = APP.raid.currentPhrase;
+  document.getElementById('raidPhraseMeta').textContent =
+    `${p.subjectId} · ${(p.difficulty || 'medium').toUpperCase()} · ${p.baseDamage || 15} Base DMG`;
+  document.getElementById('raidPhraseDamageHint').textContent =
+    p.critBonusCoins > 0 || p.difficulty === 'hard' || p.difficulty === 'boss'
+      ? `Clean type = CRITICAL (+${p.critBonusCoins || 2} 🪙)!`
+      : 'Type cleanly to build combo damage!';
+
+  const input = document.getElementById('raidTypingInput');
+  input.value = '';
+  renderRaidPhraseDisplay('');
+}
+
+function renderRaidPhraseDisplay(typed) {
+  const target = APP.raid.currentPhrase?.text || '';
+  const lowerTyped = typed.toLowerCase();
+  const lowerTarget = target.toLowerCase();
+
+  let html = '';
+  for (let i = 0; i < target.length; i++) {
+    const ch = escapeHtml(target[i]);
+    if (i < typed.length) {
+      const cls = lowerTyped[i] === lowerTarget[i] ? 'char-correct' : 'char-wrong';
+      html += `<span class="${cls}">${ch}</span>`;
+    } else if (i === typed.length) {
+      html += `<span class="char-current">${ch}</span>`;
+    } else {
+      html += `<span class="char-pending">${ch}</span>`;
+    }
+  }
+  document.getElementById('raidPhraseDisplay').innerHTML = html;
+}
+
+function updateRaidWpmOnly() {
+  const elapsedMin = Math.max(1 / 60, (Date.now() - APP.raid.startedAt) / 60000);
+  const wpm = Math.round((APP.raid.correctTypedChars / 5) / elapsedMin);
+  const acc = APP.raid.totalTypedChars > 0
+    ? Math.round((APP.raid.correctTypedChars / APP.raid.totalTypedChars) * 100)
+    : 100;
+  document.getElementById('raidWpmPill').textContent = `${wpm} WPM`;
+  document.getElementById('raidAccPill').textContent = `${acc}% Acc`;
+  return wpm;
+}
+
+function updateRaidHud() {
+  const kPct = Math.max(0, (APP.raid.knightHp / APP.raid.knightMaxHp) * 100);
+  const ePct = Math.max(0, (APP.raid.enemyHp / APP.raid.enemyMaxHp) * 100);
+  document.getElementById('knightHpBar').style.width = `${kPct}%`;
+  document.getElementById('enemyHpBar').style.width = `${ePct}%`;
+  document.getElementById('knightHpText').textContent = `${Math.max(0, APP.raid.knightHp)} / ${APP.raid.knightMaxHp} HP`;
+  document.getElementById('enemyHpText').textContent = `${Math.max(0, APP.raid.enemyHp)} / ${APP.raid.enemyMaxHp} HP`;
+  document.getElementById('raidComboPill').textContent = `Combo x${APP.raid.combo}`;
+  document.getElementById('raidCritPill').textContent = `Crits: +${APP.raid.critCoinsEarned} 🪙`;
+  updateRaidWpmOnly();
+}
+
+function handleRaidTyping(e) {
+  if (!APP.raid.active || !APP.raid.currentPhrase) return;
+  const typed = e.target.value;
+  const target = APP.raid.currentPhrase.text;
+
+  // Score newly typed character
+  if (typed.length > APP.raid.prevInputLen) {
+    const idx = typed.length - 1;
+    APP.raid.totalTypedChars += 1;
+    if (idx < target.length && typed[idx].toLowerCase() === target[idx].toLowerCase()) {
+      APP.raid.correctTypedChars += 1;
+    } else {
+      APP.raid.phraseHadMistake = true;
+      APP.raid.combo = 0;
+    }
+  }
+  APP.raid.prevInputLen = typed.length;
+
+  renderRaidPhraseDisplay(typed);
+  updateRaidHud();
+
+  // Check exact phrase match (case-insensitive)
+  if (typed.length === target.length && typed.toLowerCase() === target.toLowerCase()) {
+    triggerKnightStrike();
+  }
+}
+
+function triggerKnightStrike() {
+  const p = APP.raid.currentPhrase;
+  APP.raid.combo += 1;
+  const comboBonus = Math.min(12, APP.raid.combo * 2);
+  let dmg = (p.baseDamage || 16) + comboBonus;
+
+  const isCritEligible = p.critBonusCoins > 0 || p.difficulty === 'hard' || p.difficulty === 'boss';
+  const isCrit = !APP.raid.phraseHadMistake && isCritEligible;
+
+  if (isCrit) {
+    const critCoins = p.critBonusCoins || APP.config.rewards.raidCritPhraseBonus || 2;
+    dmg = Math.round(dmg * 1.25);
+    APP.raid.critCoinsEarned += critCoins;
+    document.getElementById('raidBattleBanner').textContent = `⚡ CRITICAL SLASH! -${dmg} HP (+${critCoins} 🪙)`;
+    const vfx = document.getElementById('raidSlashVfx');
+    vfx.classList.remove('hidden');
+    setTimeout(() => vfx.classList.add('hidden'), 360);
+  } else {
+    document.getElementById('raidBattleBanner').textContent = `⚔️ Knight strikes for -${dmg} HP!`;
+  }
+
+  APP.raid.enemyHp = Math.max(0, APP.raid.enemyHp - dmg);
+  APP.raid.damageDealt += dmg;
+  // Slightly stagger enemy attack gauge on clean hit
+  APP.raid.chargeElapsedMs = Math.max(0, APP.raid.chargeElapsedMs - 2200);
+
+  const kSlot = document.getElementById('knightSpriteSlot');
+  const eSlot = document.getElementById('enemySpriteSlot');
+  setCombatSprites('attack', 'hit');
+  kSlot.classList.add('lunge');
+  eSlot.classList.add('hit-shake');
+
+  setTimeout(() => {
+    kSlot.classList.remove('lunge');
+    eSlot.classList.remove('hit-shake');
+    if (APP.raid.active) setCombatSprites('idle', 'idle');
+  }, 260);
+
+  updateRaidHud();
+
+  if (APP.raid.enemyHp <= 0) {
+    finishRaid(true);
+  } else {
+    loadNextRaidPhrase();
+  }
+}
+
+function triggerEnemyAttack() {
+  if (!APP.raid.active) return;
+  const dmg = APP.raid.tier.enemyAttackDamage;
+  APP.raid.knightHp = Math.max(0, APP.raid.knightHp - dmg);
+  APP.raid.combo = 0;
+
+  document.getElementById('raidBattleBanner').textContent = `💥 ${APP.raid.tier.enemyName} counter-attacks for -${dmg} HP!`;
+
+  const kSlot = document.getElementById('knightSpriteSlot');
+  const eSlot = document.getElementById('enemySpriteSlot');
+  setCombatSprites('hit', 'attack');
+  eSlot.classList.add('enemy-lunge');
+  kSlot.classList.add('hit-shake');
+
+  setTimeout(() => {
+    eSlot.classList.remove('enemy-lunge');
+    kSlot.classList.remove('hit-shake');
+    if (APP.raid.active) setCombatSprites('idle', 'idle');
+  }, 280);
+
+  updateRaidHud();
+
+  if (APP.raid.knightHp <= 0) {
+    finishRaid(false);
+  }
+}
+
+async function finishRaid(victory) {
+  stopRaidLoop();
+  APP.raid.active = false;
+  document.getElementById('raidTypingInput').disabled = true;
+
+  const finalWpm = updateRaidWpmOnly();
+  const tier = APP.raid.tier;
+  const baseReward = APP.config.rewards[tier.rewardKey] || 40;
+  let totalCoins = 0;
+
+  if (victory) {
+    totalCoins = baseReward + APP.raid.critCoinsEarned;
+    APP.state.coins += totalCoins;
+    APP.state.raidStats.wins += 1;
+    if (tier.id === 'boss') APP.state.raidStats.bossesDefeated += 1;
+    if (finalWpm > APP.state.raidStats.bestWpm) APP.state.raidStats.bestWpm = finalWpm;
+    setCombatSprites('victory', 'defeat');
+    document.getElementById('raidBattleBanner').textContent = `🏆 Victory! ${tier.enemyName} defeated!`;
+  } else {
+    totalCoins = APP.raid.damageDealt > 0 ? 5 + APP.raid.critCoinsEarned : 0;
+    APP.state.coins += totalCoins;
+    setCombatSprites('defeat', 'idle');
+    document.getElementById('raidBattleBanner').textContent = `💀 Defeated by ${tier.enemyName}. Regroup & strike again!`;
+  }
+
+  await saveState();
+  renderHud();
+  renderBuildings();
+  renderBarracksOverview();
+
+  const resBox = document.getElementById('raidResultBox');
+  resBox.className = `feedback-box ${victory ? 'correct' : 'wrong'}`;
+  resBox.innerHTML = `
+    <strong>${victory ? `Victory! Earned +${totalCoins} 🪙 (${baseReward} base + ${APP.raid.critCoinsEarned} crit)` : `Raid Failed${totalCoins > 0 ? ` (+${totalCoins} 🪙 training reward)` : ''}`}</strong>
+    <p class="small muted">Speed: ${finalWpm} WPM · Damage Dealt: ${APP.raid.damageDealt} HP</p>
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary btn-sm" id="btnRetryRaid">Fight Again</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="btnBackToBarracks">Back to Barracks</button>
+    </div>
+  `;
+
+  document.getElementById('btnRetryRaid').addEventListener('click', () => startRaid(tier.id));
+  document.getElementById('btnBackToBarracks').addEventListener('click', exitRaidArena);
+}
+
+function exitRaidArena() {
+  stopRaidLoop();
+  APP.raid.active = false;
+  document.getElementById('raidArenaCard').classList.add('hidden');
+  document.getElementById('raidSetupCard').classList.remove('hidden');
+}
+
+/* ---------- Phase 5B: Library — Case Digests & Apple Pencil Pro Canvas ---------- */
+function renderDigestVault() {
+  const search = (document.getElementById('digestSearchInput')?.value || '').trim().toLowerCase();
+  const subj = document.getElementById('digestSubjectFilter')?.value || 'ALL';
+
+  const filtered = getAllDigests().filter((d) => {
+    const matchSubj = subj === 'ALL' || d.subjectId === subj;
+    const hay = `${d.title} ${d.grNumber || ''} ${d.doctrine || ''} ${d.facts || ''}`.toLowerCase();
+    const matchSearch = !search || hay.includes(search);
+    return matchSubj && matchSearch;
+  });
+
+  if (!APP.library.activeDigestId && filtered.length) {
+    APP.library.activeDigestId = filtered[0].id;
+  }
+
+  const list = document.getElementById('digestVaultList');
+  if (!filtered.length) {
+    list.innerHTML = '<li class="small muted">No matching digests found.</li>';
+  } else {
+    list.innerHTML = filtered.map((d) => {
+      const strokeCount = (APP.state.digestAnnotations[d.id] || []).length;
+      const active = d.id === APP.library.activeDigestId;
+      return `
+        <li class="vault-item ${active ? 'active' : ''}" data-open-digest="${escapeHtml(d.id)}">
+          <div>
+            <strong>${escapeHtml(d.title)}</strong>
+            <div class="small muted">
+              ${escapeHtml(d.subjectId || 'NOTE')}${d.grNumber ? ` · ${escapeHtml(d.grNumber)}` : ''}
+              ${strokeCount > 0 ? ` · 🖍️ ${strokeCount}` : ''}
+            </div>
+          </div>
+          ${d.isCustom ? `<button class="btn btn-ghost btn-sm" data-del-digest="${escapeHtml(d.id)}" title="Delete">✕</button>` : ''}
+        </li>
+      `;
+    }).join('');
+
+    list.querySelectorAll('[data-open-digest]').forEach((li) => {
+      li.addEventListener('click', (e) => {
+        if (e.target.closest('[data-del-digest]')) return;
+        APP.library.activeDigestId = li.dataset.openDigest;
+        renderDigestVault();
+        renderActiveDigest();
+      });
+    });
+
+    list.querySelectorAll('[data-del-digest]').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.delDigest;
+        APP.state.customDigests = APP.state.customDigests.filter((x) => x.id !== id);
+        delete APP.state.digestAnnotations[id];
+        if (APP.library.activeDigestId === id) APP.library.activeDigestId = null;
+        await saveState();
+        renderDigestVault();
+        renderActiveDigest();
+        showToast('Digest deleted.');
+      });
+    });
+  }
+
+  renderActiveDigest();
+}
+
+function renderActiveDigest() {
+  const all = getAllDigests();
+  const digest = all.find((d) => d.id === APP.library.activeDigestId) || all[0];
+  const content = document.getElementById('digestContent');
+
+  if (!digest) {
+    content.innerHTML = '<p class="muted">Select or create a case digest to begin reading and highlighting.</p>';
+    resizeDigestCanvas();
+    return;
+  }
+
+  APP.library.activeDigestId = digest.id;
+  const metaParts = [digest.grNumber, digest.date, digest.ponente, digest.subjectId].filter(Boolean);
+
+  content.innerHTML = `
+    <h3>${escapeHtml(digest.title)}</h3>
+    <div class="small muted" style="margin-bottom:16px;">${escapeHtml(metaParts.join(' · '))}</div>
+    ${digest.facts ? `<div class="digest-section-title">Facts / Notes</div><p>${escapeHtml(digest.facts)}</p>` : ''}
+    ${digest.issue ? `<div class="digest-section-title">Issue</div><p>${escapeHtml(digest.issue)}</p>` : ''}
+    ${digest.ruling ? `<div class="digest-section-title">Ruling</div><p>${escapeHtml(digest.ruling)}</p>` : ''}
+    ${digest.doctrine ? `<div class="digest-section-title">Controlling Doctrine</div><p>${escapeHtml(digest.doctrine)}</p>` : ''}
+  `;
+
+  requestAnimationFrame(resizeDigestCanvas);
+}
+
+function resizeDigestCanvas() {
+  const stage = document.getElementById('digestStage');
+  const canvas = document.getElementById('digestCanvas');
+  if (!stage || !canvas) return;
+
+  const rect = stage.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+
+  const dpr = window.devicePixelRatio || 1;
+  const targetW = Math.round(rect.width * dpr);
+  const targetH = Math.round(rect.height * dpr);
+
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  redrawDigestCanvas();
+}
+
+function redrawDigestCanvas() {
+  const canvas = document.getElementById('digestCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!APP.library.showInk) return;
+  const id = APP.library.activeDigestId;
+  if (!id) return;
+
+  const strokes = [...(APP.state.digestAnnotations[id] || [])];
+  if (APP.library.currentStroke) strokes.push(APP.library.currentStroke);
+
+  const dpr = window.devicePixelRatio || 1;
+
+  for (const s of strokes) {
+    if (!s.points || s.points.length === 0) continue;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = s.color;
+    ctx.globalAlpha = s.alpha;
+    ctx.lineWidth = s.width * dpr;
+
+    ctx.beginPath();
+    const first = s.points[0];
+    ctx.moveTo(first.x * w, first.y * h);
+    if (s.points.length === 1) {
+      ctx.lineTo(first.x * w + 0.5, first.y * h + 0.5);
+    } else {
+      for (let i = 1; i < s.points.length; i++) {
+        ctx.lineTo(s.points[i].x * w, s.points[i].y * h);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function getNormalizedCanvasPoint(e, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+    y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+    px: e.clientX - rect.left,
+    py: e.clientY - rect.top,
+    rectW: rect.width,
+    rectH: rect.height
+  };
+}
+
+function eraseStrokesNear(pt) {
+  const id = APP.library.activeDigestId;
+  if (!id) return;
+  const list = APP.state.digestAnnotations[id];
+  if (!list || !list.length) return;
+
+  const radiusSq = 20 * 20;
+  const kept = list.filter((stroke) => {
+    const hit = stroke.points.some((p) => {
+      const dx = p.x * pt.rectW - pt.px;
+      const dy = p.y * pt.rectH - pt.py;
+      return dx * dx + dy * dy <= radiusSq;
+    });
+    if (hit) APP.library.erasedAnything = true;
+    return !hit;
+  });
+
+  if (kept.length !== list.length) {
+    APP.state.digestAnnotations[id] = kept;
+    redrawDigestCanvas();
+  }
+}
+
+function setLibraryMode(mode) {
+  APP.library.mode = mode;
+  const stage = document.getElementById('digestStage');
+  stage.classList.remove('mode-pencil', 'mode-draw', 'mode-read');
+  stage.classList.add(`mode-${mode}`);
+
+  document.getElementById('btnModePencil').className = `btn btn-sm ${mode === 'pencil' ? 'btn-primary' : 'btn-secondary'}`;
+  document.getElementById('btnModeDraw').className = `btn btn-sm ${mode === 'draw' ? 'btn-primary' : 'btn-secondary'}`;
+  document.getElementById('btnModeRead').className = `btn btn-sm ${mode === 'read' ? 'btn-primary' : 'btn-secondary'}`;
+
+  const hints = {
+    pencil: 'Apple Pencil Mode: Highlight or annotate directly with your Apple Pencil Pro while scrolling normally with your finger.',
+    draw: 'Touch / Mouse Draw Mode: Drag with your finger, trackpad, or Pencil to highlight. Switch to Read Only to scroll.',
+    read: 'Read Only Mode: Ink stays visible (if toggled ON), while touches scroll or select text freely.'
+  };
+  document.getElementById('pencilModeHint').textContent = hints[mode];
+}
+
+function wireLibraryCanvas() {
+  const canvas = document.getElementById('digestCanvas');
+  const stage = document.getElementById('digestStage');
+
+  // Lock page scrolling ONLY for Apple Pencil (stylus) when in Apple Pencil Mode
+  const preventStylusScroll = (e) => {
+    if (APP.library.mode === 'pencil' && APP.library.showInk) {
+      const t = e.touches && e.touches[0];
+      if (t && t.touchType === 'stylus') {
+        e.preventDefault();
+      }
+    }
+  };
+  canvas.addEventListener('touchstart', preventStylusScroll, { passive: false });
+  canvas.addEventListener('touchmove', preventStylusScroll, { passive: false });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!APP.library.showInk || APP.library.mode === 'read') return;
+    if (!APP.library.activeDigestId) return;
+    if (APP.library.mode === 'pencil' && e.pointerType !== 'pen') return;
+
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    APP.library.isDrawing = true;
+    APP.library.activePointerId = e.pointerId;
+    APP.library.erasedAnything = false;
+
+    const pt = getNormalizedCanvasPoint(e, canvas);
+
+    if (APP.library.tool === 'eraser') {
+      eraseStrokesNear(pt);
+    } else {
+      const isHighlight = APP.library.tool === 'highlighter';
+      APP.library.currentStroke = {
+        tool: APP.library.tool,
+        color: APP.library.color,
+        width: isHighlight ? 22 : 2.8,
+        alpha: isHighlight ? 0.34 : 0.92,
+        points: [{ x: pt.x, y: pt.y }]
+      };
+      redrawDigestCanvas();
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!APP.library.isDrawing || e.pointerId !== APP.library.activePointerId) return;
+    e.preventDefault();
+    const pt = getNormalizedCanvasPoint(e, canvas);
+
+    if (APP.library.tool === 'eraser') {
+      eraseStrokesNear(pt);
+    } else if (APP.library.currentStroke) {
+      const pts = APP.library.currentStroke.points;
+      const last = pts[pts.length - 1];
+      const dx = pt.x - last.x;
+      const dy = pt.y - last.y;
+      if (dx * dx + dy * dy > 0.000004) {
+        pts.push({ x: pt.x, y: pt.y });
+        redrawDigestCanvas();
+      }
+    }
+  });
+
+  const endStroke = async (e) => {
+    if (!APP.library.isDrawing || e.pointerId !== APP.library.activePointerId) return;
+    APP.library.isDrawing = false;
+    APP.library.activePointerId = null;
+
+    const id = APP.library.activeDigestId;
+    if (APP.library.currentStroke && id) {
+      if (!APP.state.digestAnnotations[id]) APP.state.digestAnnotations[id] = [];
+      APP.state.digestAnnotations[id].push(APP.library.currentStroke);
+      APP.library.currentStroke = null;
+      await saveState();
+      redrawDigestCanvas();
+      renderDigestVaultBadgeOnly();
+    } else if (APP.library.erasedAnything) {
+      await saveState();
+      renderDigestVaultBadgeOnly();
+    }
+  };
+
+  canvas.addEventListener('pointerup', endStroke);
+  canvas.addEventListener('pointercancel', endStroke);
+
+  if ('ResizeObserver' in window) {
+    APP.library.resizeObserver = new ResizeObserver(() => resizeDigestCanvas());
+    APP.library.resizeObserver.observe(stage);
+  }
+  window.addEventListener('resize', resizeDigestCanvas);
+}
+
+function renderDigestVaultBadgeOnly() {
+  document.querySelectorAll('[data-open-digest]').forEach((li) => {
+    const id = li.dataset.openDigest;
+    const d = getAllDigests().find((item) => item.id === id);
+    if (!d) return;
+    const count = (APP.state.digestAnnotations[id] || []).length;
+    const sub = li.querySelector('.small.muted');
+    if (sub) {
+      sub.textContent = `${d.subjectId || 'NOTE'}${d.grNumber ? ` · ${d.grNumber}` : ''}${count > 0 ? ` · 🖍️ ${count}` : ''}`;
+    }
+  });
 }
 
 /* ---------- Village & Study Hub Actions ---------- */
@@ -1233,7 +1992,7 @@ async function claimWotd() {
 function exportBackup() {
   const payload = {
     app: 'JurisKeep',
-    version: 'v2',
+    version: 'v3',
     exportedAt: new Date().toISOString(),
     state: APP.state
   };
@@ -1265,6 +2024,25 @@ async function importBackup(file) {
   }
 }
 
+async function checkForAppUpdate() {
+  if (!navigator.onLine) {
+    showToast('Connect to Wi-Fi to check for app updates.');
+    return;
+  }
+  showToast('Checking for latest version…');
+  try {
+    if (APP.swRegistration) {
+      await APP.swRegistration.update();
+      if (APP.swRegistration.waiting) {
+        APP.swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+    }
+    setTimeout(() => window.location.reload(), 500);
+  } catch {
+    window.location.reload();
+  }
+}
+
 /* ---------- Events & Bootstrap ---------- */
 function switchAcademySubtab(subtabId) {
   document.querySelectorAll('.subtab-btn').forEach((b) => {
@@ -1283,24 +2061,39 @@ function populateSubjectDropdowns() {
     .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.id)} — ${escapeHtml(s.name)}</option>`)
     .join('');
 
+  const filterOptions = `<option value="ALL">All 2027 Bar Subjects</option>${subjectOptions}`;
+
   document.getElementById('examSubjectInput').innerHTML = `${subjectOptions}<option value="OTHER">OTHER</option>`;
   document.getElementById('addQSubject').innerHTML = subjectOptions;
   document.getElementById('addFcSubject').innerHTML = subjectOptions;
+  document.getElementById('raidPhraseSubjectInput').innerHTML = subjectOptions;
+  document.getElementById('addDigSubject').innerHTML = `${subjectOptions}<option value="NOTE">General Note</option>`;
 
-  const filterOptions = `<option value="ALL">All 2027 Bar Subjects</option>${subjectOptions}`;
   document.getElementById('quizSubjectFilter').innerHTML = filterOptions;
   document.getElementById('endlessSubjectFilter').innerHTML = filterOptions;
   document.getElementById('fcSubjectFilter').innerHTML = filterOptions;
+  document.getElementById('raidSubjectFilter').innerHTML = filterOptions;
+  document.getElementById('digestSubjectFilter').innerHTML = `${filterOptions}<option value="NOTE">General Notes</option>`;
 }
 
 function wireEvents() {
   // Primary tabs
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      // Pause/exit live raid if leaving Barracks tab so enemy doesn't attack in background
+      if (btn.dataset.tab !== 'barracks' && APP.raid.active) {
+        exitRaidArena();
+        showToast('Paused & exited active raid.');
+      }
+
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+
+      if (btn.dataset.tab === 'library') {
+        requestAnimationFrame(resizeDigestCanvas);
+      }
     });
   });
 
@@ -1309,9 +2102,17 @@ function wireEvents() {
     btn.addEventListener('click', () => switchAcademySubtab(btn.dataset.subtab));
   });
 
+  // Topbar Update & Backup
+  document.getElementById('btnCheckUpdate').addEventListener('click', checkForAppUpdate);
+  document.getElementById('btnExportBackup').addEventListener('click', exportBackup);
+  document.getElementById('inputImportBackup').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) importBackup(file);
+    e.target.value = '';
+  });
+
   // Clocktower & manual log
   document.getElementById('btnClockToggle').addEventListener('click', toggleClock);
-
   const manualForm = document.getElementById('manualLogForm');
   document.getElementById('btnManualLogToggle').addEventListener('click', () => manualForm.classList.toggle('hidden'));
   document.getElementById('btnCancelManualLog').addEventListener('click', () => manualForm.classList.add('hidden'));
@@ -1327,7 +2128,7 @@ function wireEvents() {
   // Word of the day
   document.getElementById('btnClaimWotd').addEventListener('click', claimWotd);
 
-  // Exam calendar form
+  // Exam calendar
   const examForm = document.getElementById('examForm');
   document.getElementById('btnToggleExamForm').addEventListener('click', () => examForm.classList.toggle('hidden'));
   document.getElementById('btnCancelExamForm').addEventListener('click', () => examForm.classList.add('hidden'));
@@ -1344,14 +2145,6 @@ function wireEvents() {
     examForm.classList.add('hidden');
     renderExams();
     showToast('Exam added to calendar.');
-  });
-
-  // Backup export/import
-  document.getElementById('btnExportBackup').addEventListener('click', exportBackup);
-  document.getElementById('inputImportBackup').addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (file) importBackup(file);
-    e.target.value = '';
   });
 
   // Quiz & Bar Exam controls
@@ -1371,13 +2164,19 @@ function wireEvents() {
     updateQuizAvailableCount();
   });
 
-  // Endless mode controls
+  // Endless mode controls (Subject + Exam Type)
   document.getElementById('btnStartEndless').addEventListener('click', startEndlessMode);
   document.getElementById('btnStopEndless').addEventListener('click', stopEndlessMode);
   document.getElementById('btnNextEndless').addEventListener('click', nextEndlessQuestion);
-  document.getElementById('endlessSubjectFilter').addEventListener('change', () => {
-    if (APP.endless.active) startEndlessMode();
-  });
+  const onEndlessFilterChange = () => {
+    updateEndlessAvailableCount();
+    if (APP.endless.active) {
+      if (getEndlessPool().length) startEndlessMode();
+      else stopEndlessMode();
+    }
+  };
+  document.getElementById('endlessSubjectFilter').addEventListener('change', onEndlessFilterChange);
+  document.getElementById('endlessTypeFilter').addEventListener('change', onEndlessFilterChange);
 
   // Flashcards controls
   document.getElementById('fcSubjectFilter').addEventListener('change', () => loadFlashcardDeck(false));
@@ -1396,7 +2195,7 @@ function wireEvents() {
   document.getElementById('btnFcGood').addEventListener('click', () => rateFlashcard('good'));
   document.getElementById('btnFcEasy').addEventListener('click', () => rateFlashcard('mastered'));
 
-  // Bank Manager: toggle type-specific fields
+  // Bank Manager
   const syncAddQFields = () => {
     const t = document.getElementById('addQType').value;
     document.getElementById('addQChoicesWrap').classList.toggle('hidden', t !== 'mcq');
@@ -1406,7 +2205,6 @@ function wireEvents() {
   document.getElementById('addQType').addEventListener('change', syncAddQFields);
   syncAddQFields();
 
-  // Save custom question
   document.getElementById('addQuestionForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const type = document.getElementById('addQType').value;
@@ -1416,15 +2214,7 @@ function wireEvents() {
     const prompt = document.getElementById('addQPrompt').value.trim();
     const reference = document.getElementById('addQReference').value.trim();
 
-    const newQ = {
-      id: `CUST-Q-${Date.now()}`,
-      subjectId,
-      topic,
-      type,
-      difficulty,
-      prompt,
-      reference
-    };
+    const newQ = { id: `CUST-Q-${Date.now()}`, subjectId, topic, type, difficulty, prompt, reference };
 
     if (type === 'mcq') {
       const choices = [
@@ -1446,11 +2236,7 @@ function wireEvents() {
       newQ.correctAnswer = choices[correctIdx];
       newQ.coinReward = APP.config.rewards.mcqCorrect || 10;
     } else if (type === 'identification') {
-      const accepted = document
-        .getElementById('addQAccepted')
-        .value.split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const accepted = document.getElementById('addQAccepted').value.split(',').map((s) => s.trim()).filter(Boolean);
       if (!accepted.length) {
         showToast('Enter at least one accepted answer.');
         return;
@@ -1476,7 +2262,6 @@ function wireEvents() {
     showToast('Question saved privately on your iPad!');
   });
 
-  // Save custom flashcard
   document.getElementById('addFlashcardForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const subjectId = document.getElementById('addFcSubject').value;
@@ -1485,13 +2270,7 @@ function wireEvents() {
     const citation = document.getElementById('addFcCitation').value.trim();
     if (!front || !back) return;
 
-    APP.state.customFlashcards.push({
-      id: `CUST-FC-${Date.now()}`,
-      subjectId,
-      front,
-      back,
-      citation
-    });
+    APP.state.customFlashcards.push({ id: `CUST-FC-${Date.now()}`, subjectId, front, back, citation });
     await saveState();
     e.target.reset();
     renderAcademyOverview();
@@ -1500,12 +2279,144 @@ function wireEvents() {
     showToast('Flashcard saved privately on your iPad!');
   });
 
-  // Online/offline badge updates
+  // Phase 5A: Barracks Raid controls
+  document.querySelectorAll('[data-start-raid]').forEach((btn) => {
+    btn.addEventListener('click', () => startRaid(btn.dataset.startRaid));
+  });
+  document.getElementById('btnRetreatRaid').addEventListener('click', () => {
+    exitRaidArena();
+    showToast('Retreated to Barracks.');
+  });
+  document.getElementById('raidTypingInput').addEventListener('input', handleRaidTyping);
+
+  const raidForm = document.getElementById('raidPhraseForm');
+  document.getElementById('btnToggleRaidPhraseForm').addEventListener('click', () => raidForm.classList.toggle('hidden'));
+  document.getElementById('btnCancelRaidPhrase').addEventListener('click', () => raidForm.classList.add('hidden'));
+  raidForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = document.getElementById('raidPhraseTextInput').value.trim();
+    const subjectId = document.getElementById('raidPhraseSubjectInput').value;
+    const difficulty = document.getElementById('raidPhraseDiffInput').value;
+    if (!text) return;
+
+    const dmgMap = { easy: 12, medium: 22, hard: 36, boss: 50 };
+    const critMap = { easy: 0, medium: 0, hard: 2, boss: 2 };
+    APP.state.customRaidWords.push({
+      id: `CUST-RW-${Date.now()}`,
+      text,
+      subjectId,
+      difficulty,
+      baseDamage: dmgMap[difficulty] || 20,
+      critBonusCoins: critMap[difficulty] || 0,
+      isCustom: true
+    });
+    await saveState();
+    raidForm.reset();
+    raidForm.classList.add('hidden');
+    renderBarracksOverview();
+    showToast('Custom raid phrase added!');
+  });
+
+  // Phase 5B: Library & Apple Pencil controls
+  document.getElementById('digestSearchInput').addEventListener('input', renderDigestVault);
+  document.getElementById('digestSubjectFilter').addEventListener('change', renderDigestVault);
+
+  const digForm = document.getElementById('addDigestForm');
+  document.getElementById('btnToggleDigestForm').addEventListener('click', () => digForm.classList.toggle('hidden'));
+  document.getElementById('btnCancelDigestForm').addEventListener('click', () => digForm.classList.add('hidden'));
+  digForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('addDigTitle').value.trim();
+    if (!title) return;
+    const newDigest = {
+      id: `CUST-DIG-${Date.now()}`,
+      title,
+      grNumber: document.getElementById('addDigGR').value.trim(),
+      date: document.getElementById('addDigDate').value.trim(),
+      ponente: document.getElementById('addDigPonente').value.trim(),
+      subjectId: document.getElementById('addDigSubject').value,
+      facts: document.getElementById('addDigFacts').value.trim(),
+      issue: document.getElementById('addDigIssue').value.trim(),
+      ruling: document.getElementById('addDigRuling').value.trim(),
+      doctrine: document.getElementById('addDigDoctrine').value.trim(),
+      isCustom: true
+    };
+    APP.state.customDigests.unshift(newDigest);
+    APP.library.activeDigestId = newDigest.id;
+    await saveState();
+    digForm.reset();
+    digForm.classList.add('hidden');
+    renderDigestVault();
+    showToast('Case digest saved privately on your iPad!');
+  });
+
+  document.getElementById('btnModePencil').addEventListener('click', () => setLibraryMode('pencil'));
+  document.getElementById('btnModeDraw').addEventListener('click', () => setLibraryMode('draw'));
+  document.getElementById('btnModeRead').addEventListener('click', () => setLibraryMode('read'));
+
+  const clearActiveToolButtons = () => {
+    document.querySelectorAll('.swatch-btn').forEach((b) => b.classList.remove('active'));
+    document.getElementById('btnToolPen').className = 'btn btn-sm btn-secondary';
+    document.getElementById('btnToolEraser').className = 'btn btn-sm btn-secondary';
+  };
+
+  document.querySelectorAll('.swatch-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      clearActiveToolButtons();
+      btn.classList.add('active');
+      APP.library.tool = 'highlighter';
+      APP.library.color = btn.dataset.color;
+    });
+  });
+
+  document.getElementById('btnToolPen').addEventListener('click', (e) => {
+    clearActiveToolButtons();
+    e.currentTarget.className = 'btn btn-sm btn-primary';
+    APP.library.tool = 'pen';
+    APP.library.color = e.currentTarget.dataset.color;
+  });
+
+  document.getElementById('btnToolEraser').addEventListener('click', (e) => {
+    clearActiveToolButtons();
+    e.currentTarget.className = 'btn btn-sm btn-danger';
+    APP.library.tool = 'eraser';
+  });
+
+  document.getElementById('btnToggleInk').addEventListener('click', (e) => {
+    APP.library.showInk = !APP.library.showInk;
+    const canvas = document.getElementById('digestCanvas');
+    canvas.classList.toggle('ink-hidden', !APP.library.showInk);
+    e.currentTarget.textContent = APP.library.showInk ? '👁️ Highlights: ON' : '🙈 Highlights: OFF';
+    e.currentTarget.className = `btn btn-sm ${APP.library.showInk ? 'btn-gold' : 'btn-ghost'}`;
+    redrawDigestCanvas();
+  });
+
+  document.getElementById('btnUndoInk').addEventListener('click', async () => {
+    const id = APP.library.activeDigestId;
+    const list = id && APP.state.digestAnnotations[id];
+    if (!list || !list.length) return;
+    list.pop();
+    await saveState();
+    redrawDigestCanvas();
+    renderDigestVaultBadgeOnly();
+  });
+
+  document.getElementById('btnClearInk').addEventListener('click', async () => {
+    const id = APP.library.activeDigestId;
+    if (!id || !(APP.state.digestAnnotations[id] || []).length) return;
+    APP.state.digestAnnotations[id] = [];
+    await saveState();
+    redrawDigestCanvas();
+    renderDigestVaultBadgeOnly();
+    showToast('Highlights cleared for this digest.');
+  });
+
+  wireLibraryCanvas();
+
   window.addEventListener('online', updateOfflineBadge);
   window.addEventListener('offline', updateOfflineBadge);
 }
 
-/* Bug Fix #3: Immediately reflect cached state when SW activates */
 function updateOfflineBadge() {
   const el = document.getElementById('offlineBadge');
   if (!navigator.onLine) {
@@ -1533,6 +2444,7 @@ async function init() {
     navigator.serviceWorker
       .register('./sw.js')
       .then((reg) => {
+        APP.swRegistration = reg;
         if (reg.active) {
           APP.swReady = true;
           updateOfflineBadge();

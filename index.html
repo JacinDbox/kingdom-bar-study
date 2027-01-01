@@ -35,6 +35,7 @@
         <span id="hudGateIcon">🔒</span>
         <strong id="hudGateText">Gate Locked</strong>
       </div>
+      <button class="btn btn-ghost" id="btnCheckUpdate" title="Pull latest version from GitHub Pages">↻ Update</button>
       <button class="btn btn-ghost" id="btnExportBackup" title="Download JSON backup to iPad/Drive">⬇ Backup</button>
       <label class="btn btn-ghost file-label" title="Restore JSON backup">
         ⬆ Restore
@@ -116,7 +117,7 @@
         <div class="card-header">
           <div>
             <h2>🏰 Kingdom Village</h2>
-            <p class="muted small">Complete a 15-minute study session today to unlock upgrades, then spend coins earned from study &amp; drills.</p>
+            <p class="muted small">Complete a 15-minute study session today to unlock upgrades, then spend coins earned from study, exams &amp; raids.</p>
           </div>
           <span id="villageLevelSummary" class="pill">Total Tier: 0 / 15</span>
         </div>
@@ -164,7 +165,7 @@
       </div>
     </section>
 
-    <!-- TAB 2: ACADEMY (Phase 4 Full Engine) -->
+    <!-- TAB 2: ACADEMY -->
     <section id="tab-academy" class="tab-panel">
       <div class="subtab-bar">
         <div class="subtab-buttons">
@@ -263,13 +264,13 @@
         </article>
       </div>
 
-      <!-- SUBTAB 2B: ENDLESS MODE -->
+      <!-- SUBTAB 2B: ENDLESS MODE (WITH EXAM TYPE SELECTOR) -->
       <div id="acad-endless" class="subtab-panel">
         <article class="card">
           <div class="card-header">
             <div>
-              <h2>♾️ Endless Mode (MCQ &amp; Identification)</h2>
-              <p class="muted small">Continuous randomized recall. Every 5 consecutive correct answers grants a +5 🪙 streak bonus.</p>
+              <h2>♾️ Endless Mode</h2>
+              <p class="muted small">Choose your subject and exam format (MCQ, Identification, Bar Essay ALAC, or Mixed). Every 5 consecutive completions grants +5 🪙 bonus.</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <span id="endlessStreakPill" class="pill pill-gold">🔥 Streak: 0</span>
@@ -278,10 +279,18 @@
           </div>
 
           <div class="endless-controls">
-            <select id="endlessSubjectFilter"></select>
+            <select id="endlessSubjectFilter" aria-label="Endless Subject"></select>
+            <select id="endlessTypeFilter" aria-label="Endless Exam Type">
+              <option value="ALL">All Exam Types (MCQ + ID + Essay)</option>
+              <option value="objective">Objective Only (MCQ + ID)</option>
+              <option value="mcq">Multiple Choice (MCQ Only)</option>
+              <option value="identification">Identification Only</option>
+              <option value="bar_essay">Bar Essay (ALAC Only)</option>
+            </select>
             <button id="btnStartEndless" class="btn btn-primary">Start Endless Run</button>
             <button id="btnStopEndless" class="btn btn-ghost hidden">End Run</button>
-            <span id="endlessNextBonusHint" class="small muted">5 more correct for +5 🪙 bonus</span>
+            <span id="endlessAvailablePill" class="pill pill-muted">0 matching</span>
+            <span id="endlessNextBonusHint" class="small muted">5 more for +5 🪙 bonus</span>
           </div>
         </article>
 
@@ -377,7 +386,6 @@
                 <textarea id="addQPrompt" rows="3" placeholder="Enter question or Bar fact pattern…" required></textarea>
               </label>
 
-              <!-- MCQ fields -->
               <div id="addQChoicesWrap" class="stack-form">
                 <input type="text" id="addQChoiceA" placeholder="Choice A" />
                 <input type="text" id="addQChoiceB" placeholder="Choice B" />
@@ -394,7 +402,6 @@
                 </label>
               </div>
 
-              <!-- Identification fields -->
               <div id="addQAcceptedWrap" class="stack-form hidden">
                 <label class="field-group">
                   <span>Accepted Answers (comma-separated)</span>
@@ -402,7 +409,6 @@
                 </label>
               </div>
 
-              <!-- Bar Essay fields -->
               <div id="addQDoctrineWrap" class="stack-form hidden">
                 <label class="field-group">
                   <span>Suggested Doctrine / Model Answer</span>
@@ -480,28 +486,229 @@
       </div>
     </section>
 
-    <!-- TAB 3: BARRACKS (Phase 5 Placeholder with Verified Data Loaded) -->
+    <!-- TAB 3: BARRACKS — KNIGHT TYPING RAIDS (Phase 5A) -->
     <section id="tab-barracks" class="tab-panel">
-      <article class="card">
+      <!-- Raid Setup Card -->
+      <article id="raidSetupCard" class="card">
         <div class="card-header">
-          <h2>⚔️ Barracks — Knight Typing Raids</h2>
-          <span class="pill pill-muted">Next: Phase 5</span>
+          <div>
+            <h2>⚔️ Barracks — Knight Typing Raids</h2>
+            <p class="muted small">Type legal terms, Latin maxims, and codal phrases on your Magic Keyboard to slash enemies and earn village gold.</p>
+          </div>
+          <span id="raidStatsBadge" class="pill pill-gold">0 Wins · Best WPM: 0</span>
         </div>
-        <p class="muted">Loaded legal phrases and Latin maxims for Magic Keyboard combat. Typing terms launches Knight attacks and critical hits to earn gold for your village.</p>
-        <div id="raidWordsPreview" class="chip-list"></div>
+
+        <div class="raid-tier-grid">
+          <div class="raid-tier-card">
+            <div class="raid-tier-top">
+              <span class="tier-icon">👺</span>
+              <div>
+                <h3>Skirmish — Minion</h3>
+                <span class="pill pill-live">Reward: +40 🪙</span>
+              </div>
+            </div>
+            <p class="small muted">80 HP · Easy &amp; medium legal terms · Slow counter-attack (14s)</p>
+            <button class="btn btn-primary btn-sm" data-start-raid="skirmish">Launch Skirmish</button>
+          </div>
+
+          <div class="raid-tier-card">
+            <div class="raid-tier-top">
+              <span class="tier-icon">🛡️</span>
+              <div>
+                <h3>Standard — Dark Knight</h3>
+                <span class="pill pill-gold">Reward: +75 🪙</span>
+              </div>
+            </div>
+            <p class="small muted">150 HP · Mixed &amp; hard maxims · Steady strikes (12s)</p>
+            <button class="btn btn-gold btn-sm" data-start-raid="standard">Challenge Dark Knight</button>
+          </div>
+
+          <div class="raid-tier-card tier-boss">
+            <div class="raid-tier-top">
+              <span class="tier-icon">👹</span>
+              <div>
+                <h3>Boss — Demon Lord</h3>
+                <span class="pill pill-danger">Reward: +150 🪙</span>
+              </div>
+            </div>
+            <p class="small muted">260 HP · Hard maxims &amp; full codal phrases · Heavy strikes (11s)</p>
+            <button class="btn btn-danger btn-sm" data-start-raid="boss">Fight Demon Lord</button>
+          </div>
+        </div>
+
+        <div class="endless-controls" style="margin-top:16px;">
+          <label class="field-group" style="min-width:220px;">
+            <span>Focus Subject (optional)</span>
+            <select id="raidSubjectFilter"></select>
+          </label>
+          <button id="btnToggleRaidPhraseForm" class="btn btn-secondary" style="align-self:flex-end;">+ Add Custom Raid Phrases</button>
+        </div>
+
+        <form id="raidPhraseForm" class="inline-form hidden">
+          <div class="form-row">
+            <input type="text" id="raidPhraseTextInput" placeholder="Legal term, maxim, or codal phrase…" required />
+            <select id="raidPhraseSubjectInput"></select>
+          </div>
+          <div class="form-row">
+            <select id="raidPhraseDiffInput">
+              <option value="easy">Easy (12 dmg)</option>
+              <option value="medium" selected>Medium (22 dmg)</option>
+              <option value="hard">Hard (36 dmg · +2 🪙 crit)</option>
+              <option value="boss">Boss Phrase (50 dmg · +2 🪙 crit)</option>
+            </select>
+            <div class="btn-row" style="margin-top:0;">
+              <button type="submit" class="btn btn-primary btn-sm">Save Phrase</button>
+              <button type="button" id="btnCancelRaidPhrase" class="btn btn-ghost btn-sm">Cancel</button>
+            </div>
+          </div>
+        </form>
+
+        <details style="margin-top:14px;">
+          <summary class="small muted" style="cursor:pointer;">View loaded phrase arsenal (<span id="raidPhraseTotalCount">0</span> phrases)</summary>
+          <div id="raidWordsPreview" class="chip-list"></div>
+        </details>
+      </article>
+
+      <!-- Live Raid Arena Card -->
+      <article id="raidArenaCard" class="card hidden">
+        <div class="card-header">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span id="raidTierBadge" class="pill pill-gold">Boss Raid</span>
+            <span id="raidWpmPill" class="pill">0 WPM</span>
+            <span id="raidAccPill" class="pill pill-live">100% Acc</span>
+            <span id="raidComboPill" class="pill">Combo x0</span>
+            <span id="raidCritPill" class="pill pill-gold">Crits: +0 🪙</span>
+          </div>
+          <button id="btnRetreatRaid" class="btn btn-ghost btn-sm">Retreat</button>
+        </div>
+
+        <div class="raid-stage" id="raidStage">
+          <div class="combatant-box">
+            <div id="knightSpriteSlot" class="sprite-slot sprite-lg combat-sprite">🤺</div>
+            <strong>Juris Knight</strong>
+            <div class="hp-bar-wrap">
+              <div class="hp-bar-fill hp-player" id="knightHpBar" style="width:100%"></div>
+            </div>
+            <span class="small muted" id="knightHpText">100 / 100 HP</span>
+          </div>
+
+          <div class="battle-center">
+            <div id="raidSlashVfx" class="slash-vfx hidden">⚡⚔️⚡</div>
+            <div id="raidBattleBanner" class="battle-banner">Type the legal phrase to strike!</div>
+            <div class="enemy-charge-wrap">
+              <span class="small muted">Enemy Attack Gauge</span>
+              <div class="progress-track">
+                <div class="progress-fill fill-red" id="enemyChargeBar" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="combatant-box">
+            <div id="enemySpriteSlot" class="sprite-slot sprite-lg combat-sprite">👹</div>
+            <strong id="enemyNameLabel">Demon Lord</strong>
+            <div class="hp-bar-wrap">
+              <div class="hp-bar-fill hp-enemy" id="enemyHpBar" style="width:100%"></div>
+            </div>
+            <span class="small muted" id="enemyHpText">260 / 260 HP</span>
+          </div>
+        </div>
+
+        <div class="typing-box">
+          <div class="typing-meta">
+            <span id="raidPhraseMeta" class="pill pill-muted">CIV · BOSS</span>
+            <span id="raidPhraseDamageHint" class="small muted">Clean completion = CRIT!</span>
+          </div>
+          <div id="raidPhraseDisplay" class="phrase-display" aria-live="polite"></div>
+          <input
+            type="text"
+            id="raidTypingInput"
+            class="raid-input"
+            placeholder="Start typing here on your Magic Keyboard…"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+        </div>
+
+        <div id="raidResultBox" class="feedback-box hidden"></div>
       </article>
     </section>
 
-    <!-- TAB 4: LIBRARY (Phase 5 Placeholder + Digest Reader Preview) -->
+    <!-- TAB 4: LIBRARY — CASE DIGESTS & APPLE PENCIL PRO STUDIO (Phase 5B) -->
     <section id="tab-library" class="tab-panel">
-      <article class="card">
-        <div class="card-header">
-          <h2>📚 Library — Case Digests &amp; Apple Pencil Notes</h2>
-          <span class="pill pill-muted">Next: Phase 5 (Pencil Overlay)</span>
-        </div>
-        <p class="muted">Starter Supreme Court digests loaded offline. In Phase 5 we will add the toggleable Apple Pencil highlighter layer and custom digest editor.</p>
-        <div id="digestList" class="digest-list"></div>
-      </article>
+      <div class="library-layout">
+        <!-- Left Vault Column -->
+        <aside class="card library-sidebar">
+          <div class="card-header">
+            <h2>📚 Digest Vault</h2>
+            <button id="btnToggleDigestForm" class="btn btn-primary btn-sm">+ New</button>
+          </div>
+
+          <div class="stack-form" style="margin-bottom:12px;">
+            <input type="text" id="digestSearchInput" placeholder="Search title, G.R. No., doctrine…" />
+            <select id="digestSubjectFilter"></select>
+          </div>
+
+          <form id="addDigestForm" class="inline-form hidden" style="margin-bottom:12px;">
+            <strong class="small">Add Private Case Digest / Note (Saved on iPad)</strong>
+            <input type="text" id="addDigTitle" placeholder="Case Title or Note Heading *" required />
+            <div class="form-row">
+              <input type="text" id="addDigGR" placeholder="G.R. No. (optional)" />
+              <select id="addDigSubject"></select>
+            </div>
+            <div class="form-row">
+              <input type="text" id="addDigDate" placeholder="Date (e.g., 2024-05-12)" />
+              <input type="text" id="addDigPonente" placeholder="Ponente (optional)" />
+            </div>
+            <textarea id="addDigFacts" rows="2" placeholder="Facts / Main Notes *"></textarea>
+            <textarea id="addDigIssue" rows="2" placeholder="Issue (optional)"></textarea>
+            <textarea id="addDigRuling" rows="2" placeholder="Ruling (optional)"></textarea>
+            <textarea id="addDigDoctrine" rows="2" placeholder="Controlling Doctrine / Key Takeaway"></textarea>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary btn-sm">Save Digest</button>
+              <button type="button" id="btnCancelDigestForm" class="btn btn-ghost btn-sm">Cancel</button>
+            </div>
+          </form>
+
+          <ul id="digestVaultList" class="vault-list"></ul>
+        </aside>
+
+        <!-- Right Reader + Apple Pencil Studio -->
+        <article class="card library-reader">
+          <div class="pencil-toolbar">
+            <div class="tool-group">
+              <button id="btnModePencil" class="btn btn-sm btn-primary" title="Apple Pencil draws; finger scrolls">✏️ Apple Pencil</button>
+              <button id="btnModeDraw" class="btn btn-sm btn-secondary" title="Draw with finger or trackpad">👆 Touch Draw</button>
+              <button id="btnModeRead" class="btn btn-sm btn-secondary" title="Disable drawing to select text or scroll freely">📖 Read Only</button>
+            </div>
+
+            <div class="tool-group">
+              <button class="swatch-btn active" data-tool="highlighter" data-color="#fde047" title="Yellow Highlighter" style="background:#fde047;"></button>
+              <button class="swatch-btn" data-tool="highlighter" data-color="#4ade80" title="Green Highlighter" style="background:#4ade80;"></button>
+              <button class="swatch-btn" data-tool="highlighter" data-color="#f472b6" title="Pink Highlighter" style="background:#f472b6;"></button>
+              <button class="swatch-btn" data-tool="highlighter" data-color="#60a5fa" title="Blue Highlighter" style="background:#60a5fa;"></button>
+              <button class="btn btn-sm btn-secondary" id="btnToolPen" data-tool="pen" data-color="#f87171">🖊️ Red Pen</button>
+              <button class="btn btn-sm btn-secondary" id="btnToolEraser" data-tool="eraser">🧽 Eraser</button>
+            </div>
+
+            <div class="tool-group">
+              <button id="btnToggleInk" class="btn btn-sm btn-gold">👁️ Highlights: ON</button>
+              <button id="btnUndoInk" class="btn btn-sm btn-ghost">↶ Undo</button>
+              <button id="btnClearInk" class="btn btn-sm btn-ghost">🗑 Clear</button>
+            </div>
+          </div>
+
+          <p id="pencilModeHint" class="small muted" style="margin:6px 0 12px;">
+            Apple Pencil Mode: Highlight or annotate directly with your Apple Pencil Pro while scrolling normally with your finger.
+          </p>
+
+          <div id="digestStage" class="digest-stage mode-pencil">
+            <div id="digestContent" class="digest-content"></div>
+            <canvas id="digestCanvas" class="annotation-canvas"></canvas>
+          </div>
+        </article>
+      </div>
     </section>
   </main>
 
