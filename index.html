@@ -9,6 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="JurisKeep" />
   <meta name="theme-color" content="#0b0f17" />
   <title>JurisKeep — Sovereign Law Study Hub</title>
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon/icon-512.png" />
+  <link rel="icon" type="image/png" href="./icon/icon-512.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -21,10 +23,13 @@
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-brand">
         <div class="brand-emblem" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6">
-            <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/>
-            <path d="M12 8v8M8.5 11.5h7"/>
-          </svg>
+          <img
+            src="./icon/icon-512.png"
+            alt="JurisKeep Crest"
+            class="brand-emblem-img"
+            decoding="async"
+            onerror="this.style.display='none'; this.parentNode.textContent='⚖';"
+          />
         </div>
         <div>
           <span class="brand-eyebrow">COMMAND CENTER</span>
@@ -120,6 +125,22 @@
         <div class="footer-status-row">
           <span id="offlineBadge" class="status-dot-text">Checking cache…</span>
         </div>
+
+        <div class="offline-art-box">
+          <button
+            type="button"
+            class="btn btn-surface btn-offline-art"
+            id="btnDownloadAllArt"
+            title="Sequentially cache all full-size sprites for Airplane Mode"
+          >
+            ⬇ Cache Art Offline
+          </button>
+          <div id="offlineArtTrack" class="offline-art-track hidden">
+            <div id="offlineArtFill" class="offline-art-fill"></div>
+          </div>
+          <span id="offlineArtStatus" class="small muted hidden"></span>
+        </div>
+
         <div class="footer-actions">
           <button class="btn-link" id="btnExportBackup" title="Download JSON backup">↓ Backup</button>
           <label class="btn-link" title="Restore JSON backup">
@@ -288,7 +309,7 @@
           </div>
 
           <!-- Kingdom Village Buildings -->
-          <article class="card">
+          <article class="card village-card">
             <div class="card-header">
               <div>
                 <h3 class="section-heading">KINGDOM VILLAGE — UPGRADEABLE STRUCTURES</h3>
@@ -665,7 +686,7 @@
             <div class="card-header">
               <div>
                 <h3 class="section-heading">THE BARRACKS — KNIGHT TYPING RAIDS</h3>
-                <p class="muted small">Type legal terms, Latin maxims, and codal provisions on your Magic Keyboard to strike enemies and fund your kingdom.</p>
+                <p class="muted small">Type legal terms, Latin maxims, and codal provisions on your Magic Keyboard. Every successful strike triggers Lifesteal to heal your Knight.</p>
               </div>
               <span id="raidStatsBadge" class="badge badge-gold">0 Wins · Best WPM: 0</span>
             </div>
@@ -679,7 +700,7 @@
                     <span class="badge badge-live">Reward: +40 Gold</span>
                   </div>
                 </div>
-                <p class="small muted">80 HP · Easy &amp; medium legal terms · 14s enemy strike cycle</p>
+                <p class="small muted">80 HP · Easy &amp; medium legal terms · 14s enemy strike cycle · Lifesteal active</p>
                 <button class="btn btn-surface btn-sm" data-start-raid="skirmish">Launch Skirmish</button>
               </div>
 
@@ -691,7 +712,7 @@
                     <span class="badge badge-gold">Reward: +75 Gold</span>
                   </div>
                 </div>
-                <p class="small muted">150 HP · Mixed &amp; hard Latin maxims · 12s enemy strike cycle</p>
+                <p class="small muted">150 HP · Mixed &amp; hard Latin maxims · 12s enemy strike cycle · Lifesteal active</p>
                 <button class="btn btn-gold btn-sm" data-start-raid="standard">Challenge Dark Knight</button>
               </div>
 
@@ -703,8 +724,20 @@
                     <span class="badge badge-danger">Reward: +150 Gold</span>
                   </div>
                 </div>
-                <p class="small muted">260 HP · Hard maxims &amp; codal phrases · 11s heavy strikes</p>
+                <p class="small muted">260 HP · Hard maxims &amp; codal phrases · 11s heavy strikes · Lifesteal active</p>
                 <button class="btn btn-danger btn-sm" data-start-raid="boss">Fight Demon Lord</button>
+              </div>
+
+              <div class="raid-tier-card tier-endless">
+                <div class="raid-tier-top">
+                  <span class="tier-crest crest-endless">∞</span>
+                  <div>
+                    <h4>Endless — Immortal Demon Lord</h4>
+                    <span class="badge badge-endless">Unkillable · Lifesteal Survival</span>
+                  </div>
+                </div>
+                <p class="small muted">Seamless infinite boss siege · Every hit heals your Knight · Earn Gold for every strike &amp; phase broken</p>
+                <button class="btn btn-endless btn-sm" data-start-raid="endless">Enter Endless Siege</button>
               </div>
             </div>
 
@@ -745,17 +778,21 @@
             <div class="card-header">
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                 <span id="raidTierBadge" class="badge badge-gold">Boss Raid</span>
+                <span id="raidEndlessScorePill" class="badge badge-endless hidden">Phase 1 · 0 Hits</span>
                 <span id="raidWpmPill" class="badge badge-muted">0 WPM</span>
                 <span id="raidAccPill" class="badge badge-live">100% Acc</span>
                 <span id="raidComboPill" class="badge badge-muted">Combo x0</span>
                 <span id="raidCritPill" class="badge badge-gold">Crits: +0 Gold</span>
               </div>
-              <button id="btnRetreatRaid" class="btn btn-ghost btn-xs">Retreat</button>
+              <button id="btnRetreatRaid" class="btn btn-ghost btn-xs">Retreat &amp; Bank</button>
             </div>
 
             <div class="raid-stage" id="raidStage">
               <div class="combatant-box">
-                <div id="knightSpriteSlot" class="sprite-slot sprite-lg combat-sprite">⚔</div>
+                <div class="combatant-visual-wrap">
+                  <div id="knightSpriteSlot" class="sprite-slot sprite-lg combat-sprite">⚔</div>
+                  <div id="knightFloatLayer" class="combat-float-layer"></div>
+                </div>
                 <strong>JURIS KNIGHT</strong>
                 <div class="hp-bar-wrap">
                   <div class="hp-bar-fill hp-player" id="knightHpBar" style="width:100%"></div>
@@ -766,6 +803,7 @@
               <div class="battle-center">
                 <div id="raidSlashVfx" class="slash-vfx hidden">CRIT ⚔</div>
                 <div id="raidBattleBanner" class="battle-banner">Type the legal phrase to strike.</div>
+                <div id="raidLifestealHint" class="lifesteal-hint">Lifesteal Active · Every strike heals your Knight</div>
                 <div class="enemy-charge-wrap">
                   <span class="small muted">ENEMY STRIKE GAUGE</span>
                   <div class="progress-track">
@@ -775,7 +813,11 @@
               </div>
 
               <div class="combatant-box">
-                <div id="enemySpriteSlot" class="sprite-slot sprite-lg combat-sprite">👹</div>
+                <div class="combatant-visual-wrap">
+                  <div id="enemySpriteSlot" class="sprite-slot sprite-lg combat-sprite">👹</div>
+                  <div id="raidSlashVfxLayer" class="slash-vfx-layer"></div>
+                  <div id="enemyFloatLayer" class="combat-float-layer"></div>
+                </div>
                 <strong id="enemyNameLabel">DEMON LORD</strong>
                 <div class="hp-bar-wrap">
                   <div class="hp-bar-fill hp-enemy" id="enemyHpBar" style="width:100%"></div>
@@ -787,7 +829,7 @@
             <div class="typing-box">
               <div class="typing-meta">
                 <span id="raidPhraseMeta" class="badge badge-muted">CIV · BOSS</span>
-                <span id="raidPhraseDamageHint" class="small muted">Clean completion = CRITICAL</span>
+                <span id="raidPhraseDamageHint" class="small muted">Clean completion = CRITICAL + Bonus Lifesteal</span>
               </div>
               <div id="raidPhraseDisplay" class="phrase-display" aria-live="polite"></div>
               <input

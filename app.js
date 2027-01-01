@@ -1,9 +1,56 @@
-/* JurisKeep — Royal Chambers Edition (Phases 1–5 + Straight-Line Ruler + Global Search) */
+/* JurisKeep — Royal Chambers Edition (Phase 6A: Full-Size Art, Offline Cache, Lifesteal, Micro-Shakes & Endless Boss) */
 
 const DB_NAME = 'juriskeep_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
 const STATE_KEY = 'player_state_v1';
+const ART_CACHE_NAME = 'juriskeep-v5-art';
+
+const OFFLINE_ART_ASSETS = [
+  './icon/icon-512.png',
+  './sprites/bg_village_courtyard.jpeg',
+  './sprites/bg_raid_arena.jpeg',
+  './sprites/vfx_sword_slash.png',
+  './sprites/tree_stage_01.png',
+  './sprites/tree_stage_02.png',
+  './sprites/tree_stage_03.png',
+  './sprites/tree_stage_04.png',
+  './sprites/tree_stage_05.png',
+  './sprites/tree_stage_06.png',
+  './sprites/bldg_empty_lot.png',
+  './sprites/bldg_courthouse_lv1.png',
+  './sprites/bldg_courthouse_lv2.png',
+  './sprites/bldg_courthouse_lv3.png',
+  './sprites/bldg_library_lv1.png',
+  './sprites/bldg_library_lv2.png',
+  './sprites/bldg_library_lv3.png',
+  './sprites/bldg_barracks_lv1.png',
+  './sprites/bldg_barracks_lv2.png',
+  './sprites/bldg_barracks_lv3.png',
+  './sprites/bldg_academy_lv1.png',
+  './sprites/bldg_academy_lv2.png',
+  './sprites/bldg_academy_lv3.png',
+  './sprites/bldg_clocktower_lv1.png',
+  './sprites/bldg_clocktower_lv2.png',
+  './sprites/bldg_clocktower_lv3.png',
+  './sprites/knight_idle.png',
+  './sprites/knight_attack.png',
+  './sprites/knight_hit.png',
+  './sprites/knight_victory.png',
+  './sprites/knight_defeat.png',
+  './sprites/enemy_minion_idle.png',
+  './sprites/enemy_minion_hit.png',
+  './sprites/enemy_minion_attack.png',
+  './sprites/enemy_minion_defeat.png',
+  './sprites/enemy_darkknight_idle.png',
+  './sprites/enemy_darkknight_hit.png',
+  './sprites/enemy_darkknight_attack.png',
+  './sprites/enemy_darkknight_defeat.png',
+  './sprites/boss_demonlord_idle.png',
+  './sprites/boss_demonlord_hit.png',
+  './sprites/boss_demonlord_attack.png',
+  './sprites/boss_demonlord_defeat.png'
+];
 
 const DEFAULT_STATE = {
   coins: 0,
@@ -36,7 +83,9 @@ const DEFAULT_STATE = {
   raidStats: {
     wins: 0,
     bossesDefeated: 0,
-    bestWpm: 0
+    bestWpm: 0,
+    bestEndlessHits: 0,
+    bestEndlessPhases: 0
   }
 };
 
@@ -51,7 +100,8 @@ const RAID_TIERS = {
     enemyAttackDamage: 12,
     attackIntervalSec: 14,
     difficulties: ['easy', 'medium'],
-    rewardKey: 'raidWinSkirmish'
+    rewardKey: 'raidWinSkirmish',
+    isEndless: false
   },
   standard: {
     id: 'standard',
@@ -63,7 +113,8 @@ const RAID_TIERS = {
     enemyAttackDamage: 16,
     attackIntervalSec: 12,
     difficulties: ['easy', 'medium', 'hard'],
-    rewardKey: 'raidWinStandard'
+    rewardKey: 'raidWinStandard',
+    isEndless: false
   },
   boss: {
     id: 'boss',
@@ -75,7 +126,21 @@ const RAID_TIERS = {
     enemyAttackDamage: 20,
     attackIntervalSec: 11,
     difficulties: ['medium', 'hard', 'boss'],
-    rewardKey: 'raidWinBoss'
+    rewardKey: 'raidWinBoss',
+    isEndless: false
+  },
+  endless: {
+    id: 'endless',
+    label: 'Endless Siege',
+    enemyName: 'Immortal Demon Lord',
+    enemyPrefix: 'boss_demonlord',
+    enemyEmoji: '👹',
+    enemyMaxHp: 220,
+    enemyAttackDamage: 16,
+    attackIntervalSec: 11.5,
+    difficulties: ['easy', 'medium', 'hard', 'boss'],
+    rewardKey: null,
+    isEndless: true
   }
 };
 
@@ -91,6 +156,7 @@ const APP = {
   timerInterval: null,
   swReady: false,
   swRegistration: null,
+  artCachingBusy: false,
   activeTab: 'hub',
   activeSubtab: 'quiz',
 
@@ -121,6 +187,11 @@ const APP = {
   raid: {
     active: false,
     tier: null,
+    isEndless: false,
+    phase: 1,
+    hitsLanded: 0,
+    totalHealed: 0,
+    endlessCoinsEarned: 0,
     knightHp: 100,
     knightMaxHp: 100,
     enemyHp: 100,
@@ -136,7 +207,8 @@ const APP = {
     startedAt: 0,
     damageDealt: 0,
     chargeElapsedMs: 0,
-    tickInterval: null
+    tickInterval: null,
+    poseTimeout: null
   },
   library: {
     activeDigestId: null,
@@ -288,10 +360,18 @@ function showToast(message) {
   toastTimeout = setTimeout(() => el.classList.add('hidden'), 3200);
 }
 
-function renderSpriteHtml(filename, fallbackGlyph) {
+function renderSpriteHtml(filename, fallbackGlyph, lazy = false) {
   const safeFile = escapeHtml(filename);
   const safeGlyph = escapeHtml(fallbackGlyph);
-  return `<img src="./sprites/${safeFile}" alt="" onerror="const p=this.parentNode; this.remove(); if(p) p.textContent='${safeGlyph}';" />`;
+  const loadingAttr = lazy ? ' loading="lazy"' : '';
+  return `<img src="./sprites/${safeFile}" alt="" decoding="async"${loadingAttr} onerror="const p=this.parentNode; this.remove(); if(p) p.textContent='${safeGlyph}';" />`;
+}
+
+function triggerCssAnimation(el, className) {
+  if (!el) return;
+  el.classList.remove(className);
+  void el.offsetWidth;
+  el.classList.add(className);
 }
 
 function getAllQuestions() {
@@ -315,6 +395,99 @@ function getSubjectColor(subjectId) {
   return found ? found.colorHex : '#d4a656';
 }
 
+/* ---------- Sequential Offline Art Pre-Loader (Full-Size Assets) ---------- */
+async function updateOfflineArtButtonStatus() {
+  const btn = document.getElementById('btnDownloadAllArt');
+  if (!btn || !('caches' in window) || APP.artCachingBusy) return;
+  try {
+    const cache = await caches.open(ART_CACHE_NAME);
+    let cachedCount = 0;
+    for (const path of OFFLINE_ART_ASSETS) {
+      const match = await cache.match(path);
+      if (match) cachedCount += 1;
+    }
+    if (cachedCount >= OFFLINE_ART_ASSETS.length) {
+      btn.textContent = `✓ All ${OFFLINE_ART_ASSETS.length} Art Cached`;
+    } else if (cachedCount > 0) {
+      btn.textContent = `⬇ Cache Art (${cachedCount}/${OFFLINE_ART_ASSETS.length})`;
+    } else {
+      btn.textContent = '⬇ Cache Art Offline';
+    }
+  } catch {
+    btn.textContent = '⬇ Cache Art Offline';
+  }
+}
+
+async function downloadAllArtOffline() {
+  if (APP.artCachingBusy) return;
+  if (!navigator.onLine) {
+    showToast('Connect to Wi-Fi first to cache full-resolution art.');
+    return;
+  }
+  if (!('caches' in window)) {
+    showToast('Cache Storage is unavailable in this browser.');
+    return;
+  }
+
+  const btn = document.getElementById('btnDownloadAllArt');
+  const track = document.getElementById('offlineArtTrack');
+  const fill = document.getElementById('offlineArtFill');
+  const statusEl = document.getElementById('offlineArtStatus');
+
+  APP.artCachingBusy = true;
+  btn.disabled = true;
+  track.classList.remove('hidden');
+  statusEl.classList.remove('hidden');
+
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
+
+  const total = OFFLINE_ART_ASSETS.length;
+  let cachedCount = 0;
+  let failedCount = 0;
+
+  try {
+    const cache = await caches.open(ART_CACHE_NAME);
+
+    for (let i = 0; i < total; i++) {
+      const path = OFFLINE_ART_ASSETS[i];
+      statusEl.textContent = `Caching art ${i + 1} / ${total}…`;
+      fill.style.width = `${Math.round(((i + 1) / total) * 100)}%`;
+
+      const existing = await cache.match(path);
+      if (existing) {
+        cachedCount += 1;
+        continue;
+      }
+
+      try {
+        const res = await fetch(path);
+        if (res && res.ok) {
+          await cache.put(path, res.clone());
+          cachedCount += 1;
+        } else {
+          failedCount += 1;
+        }
+      } catch {
+        failedCount += 1;
+      }
+    }
+
+    if (failedCount === 0) {
+      statusEl.textContent = `All ${cachedCount} art assets ready for Airplane Mode.`;
+      showToast(`Cached all ${cachedCount} art assets offline.`);
+    } else {
+      statusEl.textContent = `Cached ${cachedCount}/${total} (${failedCount} skipped).`;
+      showToast(`Cached ${cachedCount}/${total} assets. Tap again on Wi-Fi to retry missing files.`);
+    }
+  } finally {
+    APP.artCachingBusy = false;
+    btn.disabled = false;
+    await updateOfflineArtButtonStatus();
+  }
+}
+
 /* ---------- Navigation Helper ---------- */
 function closeMobileDrawer() {
   document.getElementById('sidebar')?.classList.remove('open');
@@ -323,8 +496,12 @@ function closeMobileDrawer() {
 
 function navigateTo(tabId, subtabId = null, scrollTargetId = null) {
   if (tabId !== 'barracks' && APP.raid.active) {
-    exitRaidArena();
-    showToast('Paused & exited active raid.');
+    if (APP.raid.isEndless && APP.raid.hitsLanded > 0) {
+      finishRaid(false, true);
+    } else {
+      exitRaidArena();
+      showToast('Paused & exited active raid.');
+    }
   }
 
   APP.activeTab = tabId;
@@ -336,7 +513,6 @@ function navigateTo(tabId, subtabId = null, scrollTargetId = null) {
     switchAcademySubtab(subtabId);
   }
 
-  // Highlight active sidebar item
   document.querySelectorAll('.nav-item').forEach((btn) => {
     const matchTab = btn.dataset.navTab === tabId;
     const btnSub = btn.dataset.navSubtab || null;
@@ -461,7 +637,7 @@ function renderKpis() {
   document.getElementById('kpiAccuracySub').textContent = `${acc}% objective accuracy`;
   document.getElementById('kpiBestStreak').textContent = String(stats.bestEndlessStreak);
   document.getElementById('kpiRaidWins').textContent = String(APP.state.raidStats.wins);
-  document.getElementById('kpiWpmSub').textContent = `Best speed: ${APP.state.raidStats.bestWpm} WPM`;
+  document.getElementById('kpiWpmSub').textContent = `Best: ${APP.state.raidStats.bestWpm} WPM · ∞ ${APP.state.raidStats.bestEndlessHits || 0} hits`;
   document.getElementById('kpiDigests').textContent = String(getAllDigests().length);
   document.getElementById('kpiFlashcardSub').textContent = `${getAllFlashcards().length} flashcards active`;
 }
@@ -513,7 +689,7 @@ function renderTownTree() {
   const visual = document.getElementById('treeVisual');
   if (visual.dataset.sprite !== current.sprite) {
     visual.dataset.sprite = current.sprite;
-    visual.innerHTML = renderSpriteHtml(current.sprite, current.icon || '🌳');
+    visual.innerHTML = renderSpriteHtml(current.sprite, current.icon || '🌳', false);
   }
 
   let pct = 100;
@@ -558,7 +734,7 @@ function renderBuildings() {
       <div class="building-card">
         <div class="building-top">
           <div class="sprite-slot sprite-md">
-            ${renderSpriteHtml(spriteFile, b.icon || '🏛️')}
+            ${renderSpriteHtml(spriteFile, b.icon || '🏛️', true)}
           </div>
           <div>
             <p class="building-name">${escapeHtml(b.name)}</p>
@@ -1201,7 +1377,7 @@ async function awardQuestionResult({ q, isCorrect, mode, feedbackEl, extraHtml }
   `;
 }
 
-/* ---------- Endless Mode ---------- */
+/* ---------- Endless Mode (Academy Questions) ---------- */
 function getEndlessPool() {
   const subj = document.getElementById('endlessSubjectFilter').value;
   const type = document.getElementById('endlessTypeFilter').value;
@@ -1431,12 +1607,13 @@ function renderCustomBankLists() {
     });
   }
 }
-
-/* ---------- Barracks — Knight Typing Raids ---------- */
+/* ---------- Barracks — Knight Typing Raids, Lifesteal & Endless Immortal Boss ---------- */
 function renderBarracksOverview() {
   const rs = APP.state.raidStats;
+  const bestHits = rs.bestEndlessHits || 0;
+  const bestPhases = rs.bestEndlessPhases || 0;
   document.getElementById('raidStatsBadge').textContent =
-    `${rs.wins} Wins (${rs.bossesDefeated} Bosses) · Best WPM: ${rs.bestWpm}`;
+    `${rs.wins} Wins (${rs.bossesDefeated} Bosses) · Best WPM: ${rs.bestWpm} · ∞ ${bestHits} Hits (P${bestPhases})`;
 
   const allPhrases = getAllRaidWords();
   document.getElementById('raidPhraseTotalCount').textContent = allPhrases.length;
@@ -1462,13 +1639,66 @@ function stopRaidLoop() {
     clearInterval(APP.raid.tickInterval);
     APP.raid.tickInterval = null;
   }
+  if (APP.raid.poseTimeout) {
+    clearTimeout(APP.raid.poseTimeout);
+    APP.raid.poseTimeout = null;
+  }
 }
 
 function setCombatSprites(knightPose, enemyPose) {
   const tier = APP.raid.tier;
   if (!tier) return;
-  document.getElementById('knightSpriteSlot').innerHTML = renderSpriteHtml(`knight_${knightPose}.png`, '⚔');
-  document.getElementById('enemySpriteSlot').innerHTML = renderSpriteHtml(`${tier.enemyPrefix}_${enemyPose}.png`, tier.enemyEmoji);
+  const kSlot = document.getElementById('knightSpriteSlot');
+  const eSlot = document.getElementById('enemySpriteSlot');
+  if (kSlot.dataset.pose !== knightPose) {
+    kSlot.dataset.pose = knightPose;
+    kSlot.innerHTML = renderSpriteHtml(`knight_${knightPose}.png`, '⚔', false);
+  }
+  const enemyKey = `${tier.enemyPrefix}_${enemyPose}`;
+  if (eSlot.dataset.pose !== enemyKey) {
+    eSlot.dataset.pose = enemyKey;
+    eSlot.innerHTML = renderSpriteHtml(`${enemyKey}.png`, tier.enemyEmoji, false);
+  }
+}
+
+function spawnCombatFloat(layerId, text, variantClass) {
+  const layer = document.getElementById(layerId);
+  if (!layer) return;
+  const pop = document.createElement('span');
+  pop.className = `float-popup ${variantClass}`;
+  pop.textContent = text;
+  layer.appendChild(pop);
+  setTimeout(() => pop.remove(), 880);
+}
+
+function triggerSlashVfxOverlay(isCrit) {
+  const layer = document.getElementById('raidSlashVfxLayer');
+  if (!layer) return;
+  layer.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = './sprites/vfx_sword_slash.png';
+  img.alt = '';
+  img.decoding = 'async';
+  img.className = `slash-vfx-img${isCrit ? ' is-crit' : ''}`;
+  img.onerror = () => img.remove();
+  layer.appendChild(img);
+  setTimeout(() => {
+    if (img.parentNode === layer) img.remove();
+  }, 360);
+}
+
+function getCurrentEnemyAttackIntervalSec() {
+  if (!APP.raid.tier) return 12;
+  if (!APP.raid.isEndless) return APP.raid.tier.attackIntervalSec;
+  // Gently accelerates each Endless phase down to a fair 7.0s floor
+  return Math.max(7.0, APP.raid.tier.attackIntervalSec - (APP.raid.phase - 1) * 0.45);
+}
+
+function getCurrentEnemyAttackDamage() {
+  if (!APP.raid.tier) return 16;
+  if (!APP.raid.isEndless) return APP.raid.tier.enemyAttackDamage;
+  // Scales gently with phases so survival rewards sustained accuracy & lifesteal
+  return Math.min(28, APP.raid.tier.enemyAttackDamage + Math.floor((APP.raid.phase - 1) / 2) * 2);
 }
 
 function startRaid(tierId) {
@@ -1492,6 +1722,11 @@ function startRaid(tierId) {
   APP.raid = {
     active: true,
     tier,
+    isEndless: Boolean(tier.isEndless),
+    phase: 1,
+    hitsLanded: 0,
+    totalHealed: 0,
+    endlessCoinsEarned: 0,
     knightHp: 100,
     knightMaxHp: 100,
     enemyHp: tier.enemyMaxHp,
@@ -1507,15 +1742,38 @@ function startRaid(tierId) {
     startedAt: Date.now(),
     damageDealt: 0,
     chargeElapsedMs: 0,
-    tickInterval: null
+    tickInterval: null,
+    poseTimeout: null
   };
 
   document.getElementById('raidSetupCard').classList.add('hidden');
   document.getElementById('raidArenaCard').classList.remove('hidden');
   document.getElementById('raidResultBox').classList.add('hidden');
   document.getElementById('raidTierBadge').textContent = `${tier.label} · ${tier.enemyName}`;
-  document.getElementById('enemyNameLabel').textContent = tier.enemyName.toUpperCase();
-  document.getElementById('raidBattleBanner').textContent = 'Type the legal phrase to strike.';
+  document.getElementById('enemyNameLabel').textContent = APP.raid.isEndless
+    ? 'IMMORTAL DEMON LORD · PHASE 1'
+    : tier.enemyName.toUpperCase();
+  document.getElementById('raidBattleBanner').textContent = APP.raid.isEndless
+    ? 'Endless Siege begun! Land strikes to lifesteal and break phases.'
+    : 'Type the legal phrase to strike and lifesteal HP.';
+
+  const endlessPill = document.getElementById('raidEndlessScorePill');
+  endlessPill.classList.toggle('hidden', !APP.raid.isEndless);
+
+  const enemyBar = document.getElementById('enemyHpBar');
+  enemyBar.classList.toggle('hp-endless', APP.raid.isEndless);
+
+  const kSlot = document.getElementById('knightSpriteSlot');
+  const eSlot = document.getElementById('enemySpriteSlot');
+  kSlot.dataset.pose = '';
+  eSlot.dataset.pose = '';
+  eSlot.classList.toggle('boss-endless-aura', APP.raid.isEndless);
+  document.getElementById('knightFloatLayer').innerHTML = '';
+  document.getElementById('enemyFloatLayer').innerHTML = '';
+  document.getElementById('raidSlashVfxLayer').innerHTML = '';
+
+  const retreatBtn = document.getElementById('btnRetreatRaid');
+  retreatBtn.textContent = APP.raid.isEndless ? 'Retreat & Bank' : 'Retreat';
 
   const input = document.getElementById('raidTypingInput');
   input.disabled = false;
@@ -1528,7 +1786,7 @@ function startRaid(tierId) {
   APP.raid.tickInterval = setInterval(() => {
     if (!APP.raid.active) return;
     APP.raid.chargeElapsedMs += 100;
-    const maxMs = APP.raid.tier.attackIntervalSec * 1000;
+    const maxMs = getCurrentEnemyAttackIntervalSec() * 1000;
     const pct = Math.min(100, (APP.raid.chargeElapsedMs / maxMs) * 100);
     document.getElementById('enemyChargeBar').style.width = `${pct}%`;
 
@@ -1545,7 +1803,17 @@ function startRaid(tierId) {
 
 function loadNextRaidPhrase() {
   if (!APP.raid.pool.length) {
-    APP.raid.pool = shuffleArray(getAllRaidWords());
+    const subjFilter = document.getElementById('raidSubjectFilter').value;
+    const all = getAllRaidWords();
+    let refill = all.filter((p) => {
+      const matchSubj = subjFilter === 'ALL' || p.subjectId === subjFilter;
+      const matchDiff = APP.raid.tier.difficulties.includes(p.difficulty);
+      return matchSubj && matchDiff;
+    });
+    if (refill.length < 3) {
+      refill = all.filter((p) => subjFilter === 'ALL' || p.subjectId === subjFilter);
+    }
+    APP.raid.pool = shuffleArray(refill.length ? refill : all);
   }
   APP.raid.currentPhrase = APP.raid.pool.pop();
   APP.raid.phraseHadMistake = false;
@@ -1556,8 +1824,8 @@ function loadNextRaidPhrase() {
     `${p.subjectId} · ${(p.difficulty || 'medium').toUpperCase()} · ${p.baseDamage || 15} BASE DMG`;
   document.getElementById('raidPhraseDamageHint').textContent =
     p.critBonusCoins > 0 || p.difficulty === 'hard' || p.difficulty === 'boss'
-      ? `Clean type = CRITICAL (+${p.critBonusCoins || 2} Gold)`
-      : 'Type cleanly to build combo damage';
+      ? `Clean type = CRITICAL (+${p.critBonusCoins || 2} Gold & Bonus Lifesteal)`
+      : 'Every clean strike heals your Knight via Lifesteal';
 
   const input = document.getElementById('raidTypingInput');
   input.value = '';
@@ -1601,7 +1869,17 @@ function updateRaidHud() {
   document.getElementById('knightHpBar').style.width = `${kPct}%`;
   document.getElementById('enemyHpBar').style.width = `${ePct}%`;
   document.getElementById('knightHpText').textContent = `${Math.max(0, APP.raid.knightHp)} / ${APP.raid.knightMaxHp} HP`;
-  document.getElementById('enemyHpText').textContent = `${Math.max(0, APP.raid.enemyHp)} / ${APP.raid.enemyMaxHp} HP`;
+
+  if (APP.raid.isEndless) {
+    document.getElementById('enemyNameLabel').textContent = `IMMORTAL DEMON LORD · PHASE ${APP.raid.phase}`;
+    document.getElementById('enemyHpText').textContent =
+      `Phase ${APP.raid.phase}: ${Math.max(0, APP.raid.enemyHp)} / ${APP.raid.enemyMaxHp} HP (∞)`;
+    document.getElementById('raidEndlessScorePill').textContent =
+      `Phase ${APP.raid.phase} · ${APP.raid.hitsLanded} Hits · +${APP.raid.endlessCoinsEarned} Gold`;
+  } else {
+    document.getElementById('enemyHpText').textContent = `${Math.max(0, APP.raid.enemyHp)} / ${APP.raid.enemyMaxHp} HP`;
+  }
+
   document.getElementById('raidComboPill').textContent = `Combo x${APP.raid.combo}`;
   document.getElementById('raidCritPill').textContent = `Crits: +${APP.raid.critCoinsEarned} Gold`;
   updateRaidWpmOnly();
@@ -1635,44 +1913,98 @@ function handleRaidTyping(e) {
 function triggerKnightStrike() {
   const p = APP.raid.currentPhrase;
   APP.raid.combo += 1;
-  const comboBonus = Math.min(12, APP.raid.combo * 2);
+  APP.raid.hitsLanded += 1;
+  const comboBonus = Math.min(16, APP.raid.combo * 2);
   let dmg = (p.baseDamage || 16) + comboBonus;
 
   const isCritEligible = p.critBonusCoins > 0 || p.difficulty === 'hard' || p.difficulty === 'boss';
   const isCrit = !APP.raid.phraseHadMistake && isCritEligible;
 
+  let critCoins = 0;
   if (isCrit) {
-    const critCoins = p.critBonusCoins || APP.config.rewards.raidCritPhraseBonus || 2;
+    critCoins = p.critBonusCoins || APP.config.rewards.raidCritPhraseBonus || 2;
     dmg = Math.round(dmg * 1.25);
     APP.raid.critCoinsEarned += critCoins;
-    document.getElementById('raidBattleBanner').textContent = `CRITICAL SLASH · -${dmg} HP (+${critCoins} Gold)`;
     const vfx = document.getElementById('raidSlashVfx');
     vfx.classList.remove('hidden');
     setTimeout(() => vfx.classList.add('hidden'), 360);
-  } else {
-    document.getElementById('raidBattleBanner').textContent = `Knight strikes for -${dmg} HP`;
+  }
+
+  // Lifesteal on every successful hit (25% of dmg, 32% on crit; minimum +4 HP)
+  const rawHeal = Math.max(4, Math.round(dmg * (isCrit ? 0.32 : 0.25)));
+  const beforeHp = APP.raid.knightHp;
+  APP.raid.knightHp = Math.min(APP.raid.knightMaxHp, APP.raid.knightHp + rawHeal);
+  const actualHeal = APP.raid.knightHp - beforeHp;
+  APP.raid.totalHealed += actualHeal;
+
+  // Endless mode earns Gold per hit
+  if (APP.raid.isEndless) {
+    APP.raid.endlessCoinsEarned += 3;
   }
 
   APP.raid.enemyHp = Math.max(0, APP.raid.enemyHp - dmg);
   APP.raid.damageDealt += dmg;
   APP.raid.chargeElapsedMs = Math.max(0, APP.raid.chargeElapsedMs - 2200);
 
+  // Trigger slash VFX overlay, floating damage/heal numbers, and mini hit shake
+  triggerSlashVfxOverlay(isCrit);
+  spawnCombatFloat('enemyFloatLayer', isCrit ? `CRIT -${dmg}!` : `-${dmg}`, isCrit ? 'float-crit' : 'float-dmg');
+  if (actualHeal > 0) {
+    spawnCombatFloat('knightFloatLayer', `+${actualHeal} HP`, 'float-heal');
+  } else {
+    spawnCombatFloat('knightFloatLayer', 'MAX HP', 'float-heal');
+  }
+
+  const stage = document.getElementById('raidStage');
   const kSlot = document.getElementById('knightSpriteSlot');
   const eSlot = document.getElementById('enemySpriteSlot');
+
   setCombatSprites('attack', 'hit');
   kSlot.classList.add('lunge');
-  eSlot.classList.add('hit-shake');
+  triggerCssAnimation(kSlot, 'heal-pulse');
+  triggerCssAnimation(eSlot, 'hit-shake');
+  stage.classList.remove('stage-shake-hurt');
+  triggerCssAnimation(stage, 'stage-shake-hit');
 
-  setTimeout(() => {
-    kSlot.classList.remove('lunge');
+  if (APP.raid.poseTimeout) clearTimeout(APP.raid.poseTimeout);
+  APP.raid.poseTimeout = setTimeout(() => {
+    kSlot.classList.remove('lunge', 'heal-pulse');
     eSlot.classList.remove('hit-shake');
+    stage.classList.remove('stage-shake-hit');
     if (APP.raid.active) setCombatSprites('idle', 'idle');
-  }, 260);
+  }, 300);
+
+  // Handle Endless seamless phase surge vs. normal victory
+  if (APP.raid.isEndless && APP.raid.enemyHp <= 0) {
+    const brokenPhase = APP.raid.phase;
+    APP.raid.phase += 1;
+    APP.raid.endlessCoinsEarned += 25;
+    APP.raid.enemyMaxHp = APP.raid.tier.enemyMaxHp + (APP.raid.phase - 1) * 40;
+    APP.raid.enemyHp = APP.raid.enemyMaxHp;
+    APP.raid.chargeElapsedMs = Math.max(0, APP.raid.chargeElapsedMs - 3000);
+
+    document.getElementById('raidBattleBanner').textContent =
+      `PHASE ${brokenPhase} SHATTERED! +25 Gold · Demon Lord surges into Phase ${APP.raid.phase} (+${actualHeal > 0 ? actualHeal : rawHeal} Lifesteal)`;
+    spawnCombatFloat('enemyFloatLayer', `PHASE ${APP.raid.phase}!`, 'float-crit');
+    showToast(`Phase ${brokenPhase} broken! +25 Gold banked for Endless run.`);
+    updateRaidHud();
+    loadNextRaidPhrase();
+    return;
+  }
+
+  const healNote = actualHeal > 0 ? ` · Lifesteal +${actualHeal} HP` : ' · HP Full';
+  if (isCrit) {
+    document.getElementById('raidBattleBanner').textContent =
+      `CRITICAL SLASH · -${dmg} HP (+${critCoins} Gold)${healNote}`;
+  } else {
+    document.getElementById('raidBattleBanner').textContent =
+      `Knight strikes for -${dmg} HP${healNote}`;
+  }
 
   updateRaidHud();
 
-  if (APP.raid.enemyHp <= 0) {
-    finishRaid(true);
+  if (!APP.raid.isEndless && APP.raid.enemyHp <= 0) {
+    finishRaid(true, false);
   } else {
     loadNextRaidPhrase();
   }
@@ -1680,54 +2012,87 @@ function triggerKnightStrike() {
 
 function triggerEnemyAttack() {
   if (!APP.raid.active) return;
-  const dmg = APP.raid.tier.enemyAttackDamage;
+  const dmg = getCurrentEnemyAttackDamage();
   APP.raid.knightHp = Math.max(0, APP.raid.knightHp - dmg);
   APP.raid.combo = 0;
 
-  document.getElementById('raidBattleBanner').textContent = `${APP.raid.tier.enemyName} counter-attacks for -${dmg} HP`;
+  document.getElementById('raidBattleBanner').textContent =
+    `${APP.raid.tier.enemyName} counter-attacks for -${dmg} HP!`;
 
+  const stage = document.getElementById('raidStage');
   const kSlot = document.getElementById('knightSpriteSlot');
   const eSlot = document.getElementById('enemySpriteSlot');
+
   setCombatSprites('hit', 'attack');
   eSlot.classList.add('enemy-lunge');
-  kSlot.classList.add('hit-shake');
+  triggerCssAnimation(kSlot, 'knight-hurt-shake');
+  stage.classList.remove('stage-shake-hit');
+  triggerCssAnimation(stage, 'stage-shake-hurt');
+  spawnCombatFloat('knightFloatLayer', `-${dmg} HP`, 'float-hurt');
 
-  setTimeout(() => {
+  if (APP.raid.poseTimeout) clearTimeout(APP.raid.poseTimeout);
+  APP.raid.poseTimeout = setTimeout(() => {
     eSlot.classList.remove('enemy-lunge');
-    kSlot.classList.remove('hit-shake');
+    kSlot.classList.remove('knight-hurt-shake');
+    stage.classList.remove('stage-shake-hurt');
     if (APP.raid.active) setCombatSprites('idle', 'idle');
-  }, 280);
+  }, 340);
 
   updateRaidHud();
 
   if (APP.raid.knightHp <= 0) {
-    finishRaid(false);
+    finishRaid(false, false);
   }
 }
 
-async function finishRaid(victory) {
+async function finishRaid(victory, retreated = false) {
   stopRaidLoop();
   APP.raid.active = false;
   document.getElementById('raidTypingInput').disabled = true;
 
   const finalWpm = updateRaidWpmOnly();
   const tier = APP.raid.tier;
-  const baseReward = APP.config.rewards[tier.rewardKey] || 40;
   let totalCoins = 0;
+  let headline = '';
 
-  if (victory) {
-    totalCoins = baseReward + APP.raid.critCoinsEarned;
+  if (APP.raid.isEndless) {
+    totalCoins = APP.raid.endlessCoinsEarned + APP.raid.critCoinsEarned;
     APP.state.coins += totalCoins;
-    APP.state.raidStats.wins += 1;
-    if (tier.id === 'boss') APP.state.raidStats.bossesDefeated += 1;
-    if (finalWpm > APP.state.raidStats.bestWpm) APP.state.raidStats.bestWpm = finalWpm;
-    setCombatSprites('victory', 'defeat');
-    document.getElementById('raidBattleBanner').textContent = `VICTORY · ${tier.enemyName} defeated.`;
+
+    const phasesBroken = Math.max(0, APP.raid.phase - 1);
+    if (APP.raid.hitsLanded > (APP.state.raidStats.bestEndlessHits || 0)) {
+      APP.state.raidStats.bestEndlessHits = APP.raid.hitsLanded;
+    }
+    if (phasesBroken > (APP.state.raidStats.bestEndlessPhases || 0)) {
+      APP.state.raidStats.bestEndlessPhases = phasesBroken;
+    }
+    if (finalWpm > APP.state.raidStats.bestWpm) {
+      APP.state.raidStats.bestWpm = finalWpm;
+    }
+
+    setCombatSprites(retreated ? 'victory' : 'defeat', 'idle');
+    document.getElementById('raidBattleBanner').textContent = retreated
+      ? `TACTICAL RETREAT · Banked +${totalCoins} Gold after ${APP.raid.hitsLanded} strikes.`
+      : `FALLEN IN PHASE ${APP.raid.phase} · ${APP.raid.hitsLanded} strikes landed against the Immortal Demon Lord.`;
+    headline = `Endless Siege Ended · Earned +${totalCoins} Gold (${APP.raid.endlessCoinsEarned} siege + ${APP.raid.critCoinsEarned} crit)`;
   } else {
-    totalCoins = APP.raid.damageDealt > 0 ? 5 + APP.raid.critCoinsEarned : 0;
-    APP.state.coins += totalCoins;
-    setCombatSprites('defeat', 'idle');
-    document.getElementById('raidBattleBanner').textContent = `DEFEATED BY ${tier.enemyName.toUpperCase()}. Regroup & strike again.`;
+    const baseReward = APP.config.rewards[tier.rewardKey] || 40;
+    if (victory) {
+      totalCoins = baseReward + APP.raid.critCoinsEarned;
+      APP.state.coins += totalCoins;
+      APP.state.raidStats.wins += 1;
+      if (tier.id === 'boss') APP.state.raidStats.bossesDefeated += 1;
+      if (finalWpm > APP.state.raidStats.bestWpm) APP.state.raidStats.bestWpm = finalWpm;
+      setCombatSprites('victory', 'defeat');
+      document.getElementById('raidBattleBanner').textContent = `VICTORY · ${tier.enemyName} defeated.`;
+      headline = `Victory · Earned +${totalCoins} Gold (${baseReward} base + ${APP.raid.critCoinsEarned} crit)`;
+    } else {
+      totalCoins = APP.raid.damageDealt > 0 ? 5 + APP.raid.critCoinsEarned : 0;
+      APP.state.coins += totalCoins;
+      setCombatSprites('defeat', 'idle');
+      document.getElementById('raidBattleBanner').textContent = `DEFEATED BY ${tier.enemyName.toUpperCase()}. Regroup & strike again.`;
+      headline = `Raid Failed${totalCoins > 0 ? ` (+${totalCoins} Gold training reward)` : ''}`;
+    }
   }
 
   await saveState();
@@ -1737,12 +2102,15 @@ async function finishRaid(victory) {
   renderBarracksOverview();
 
   const resBox = document.getElementById('raidResultBox');
-  resBox.className = `feedback-box ${victory ? 'correct' : 'wrong'}`;
+  const boxKind = APP.raid.isEndless ? (totalCoins > 0 ? 'info' : 'wrong') : (victory ? 'correct' : 'wrong');
+  resBox.className = `feedback-box ${boxKind}`;
   resBox.innerHTML = `
-    <strong>${victory ? `Victory · Earned +${totalCoins} Gold (${baseReward} base + ${APP.raid.critCoinsEarned} crit)` : `Raid Failed${totalCoins > 0 ? ` (+${totalCoins} Gold training reward)` : ''}`}</strong>
-    <p class="small muted">Speed: ${finalWpm} WPM · Damage Dealt: ${APP.raid.damageDealt} HP</p>
+    <strong>${escapeHtml(headline)}</strong>
+    <p class="small muted">
+      Speed: ${finalWpm} WPM · Strikes: ${APP.raid.hitsLanded} · Damage: ${APP.raid.damageDealt} HP · Lifesteal Healed: +${APP.raid.totalHealed} HP${APP.raid.isEndless ? ` · Phases Broken: ${Math.max(0, APP.raid.phase - 1)}` : ''}
+    </p>
     <div class="btn-row">
-      <button type="button" class="btn btn-gold btn-sm" id="btnRetryRaid">Fight Again</button>
+      <button type="button" class="btn btn-gold btn-sm" id="btnRetryRaid">${APP.raid.isEndless ? 'Run Endless Again' : 'Fight Again'}</button>
       <button type="button" class="btn btn-surface btn-sm" id="btnBackToBarracks">Back to Barracks</button>
     </div>
   `;
@@ -1908,7 +2276,6 @@ function redrawDigestCanvas() {
     ctx.restore();
   }
 
-  // Subtle gold straight-edge guide line while actively dragging with Ruler ON
   if (APP.library.ruler && APP.library.isDrawing && APP.library.currentStroke && APP.library.currentStroke.points.length === 2) {
     const [p0, p1] = APP.library.currentStroke.points;
     ctx.save();
@@ -1936,7 +2303,6 @@ function getNormalizedCanvasPoint(e, canvas) {
   };
 }
 
-/* Distance squared from point (px, py) to line segment (x1, y1)-(x2, y2) */
 function distToSegmentSq(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -2071,7 +2437,6 @@ function wireLibraryCanvas() {
     } else if (APP.library.currentStroke) {
       if (APP.library.ruler && APP.library.rulerStart) {
         const start = APP.library.rulerStart;
-        // Snap razor-straight horizontally when within 22px vertically of start line
         const snapHorizontal = Math.abs(pt.py - start.py) <= 22;
         const endPt = {
           x: pt.x,
@@ -2241,7 +2606,7 @@ async function claimWotd() {
 function exportBackup() {
   const payload = {
     app: 'JurisKeep',
-    version: 'v4',
+    version: 'v5',
     exportedAt: new Date().toISOString(),
     state: APP.state
   };
@@ -2304,7 +2669,6 @@ function switchAcademySubtab(subtabId) {
   if (subtabId === 'flashcards' && !APP.fc.cards.length) {
     loadFlashcardDeck(false);
   }
-  // Keep sidebar active state synced when switching subtabs inside Academy
   if (APP.activeTab === 'academy') {
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.navTab === 'academy' && btn.dataset.navSubtab === subtabId);
@@ -2370,7 +2734,8 @@ function wireEvents() {
     btn.addEventListener('click', () => switchAcademySubtab(btn.dataset.subtab));
   });
 
-  // Footer Update & Backup
+  // Footer Offline Art Cache, Update & Backup
+  document.getElementById('btnDownloadAllArt').addEventListener('click', downloadAllArtOffline);
   document.getElementById('btnCheckUpdate').addEventListener('click', checkForAppUpdate);
   document.getElementById('btnExportBackup').addEventListener('click', exportBackup);
   document.getElementById('inputImportBackup').addEventListener('change', (e) => {
@@ -2434,7 +2799,7 @@ function wireEvents() {
     updateQuizAvailableCount();
   });
 
-  // Endless mode controls
+  // Endless mode controls (Academy)
   document.getElementById('btnStartEndless').addEventListener('click', startEndlessMode);
   document.getElementById('btnStopEndless').addEventListener('click', stopEndlessMode);
   document.getElementById('btnNextEndless').addEventListener('click', nextEndlessQuestion);
@@ -2556,8 +2921,12 @@ function wireEvents() {
     btn.addEventListener('click', () => startRaid(btn.dataset.startRaid));
   });
   document.getElementById('btnRetreatRaid').addEventListener('click', () => {
-    exitRaidArena();
-    showToast('Retreated to Barracks.');
+    if (APP.raid.active && APP.raid.isEndless && APP.raid.hitsLanded > 0) {
+      finishRaid(false, true);
+    } else {
+      exitRaidArena();
+      showToast('Retreated to Barracks.');
+    }
   });
   document.getElementById('raidTypingInput').addEventListener('input', handleRaidTyping);
 
@@ -2655,7 +3024,6 @@ function wireEvents() {
     APP.library.tool = 'eraser';
   });
 
-  // Straight-Line Ruler toggle
   document.getElementById('btnToggleRuler').addEventListener('click', (e) => {
     APP.library.ruler = !APP.library.ruler;
     e.currentTarget.textContent = APP.library.ruler ? '📏 Ruler: ON' : '📏 Ruler: OFF';
@@ -2721,6 +3089,7 @@ async function init() {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       APP.swReady = true;
       updateOfflineBadge();
+      updateOfflineArtButtonStatus();
     });
     navigator.serviceWorker
       .register('./sw.js')
@@ -2735,6 +3104,7 @@ async function init() {
       .then(() => {
         APP.swReady = true;
         updateOfflineBadge();
+        updateOfflineArtButtonStatus();
       })
       .catch(() => {});
   }
@@ -2767,6 +3137,7 @@ async function init() {
   renderAll();
   loadFlashcardDeck(false);
   updateOfflineBadge();
+  updateOfflineArtButtonStatus();
 
   APP.timerInterval = setInterval(() => {
     if (APP.state.activeSessionStart) {
