@@ -1,4 +1,4 @@
-/* JurisKeep — Royal Chambers Edition (Phase 6A: Full-Size Art, Offline Cache, Lifesteal, Micro-Shakes & Endless Boss) */
+/* JurisKeep — Royal Chambers Edition (Phase 6A + iPadOS No-Zoom Fix) */
 
 const DB_NAME = 'juriskeep_db';
 const DB_VERSION = 1;
@@ -3064,6 +3064,17 @@ function wireEvents() {
 
   window.addEventListener('online', updateOfflineBadge);
   window.addEventListener('offline', updateOfflineBadge);
+
+  // Block residual Safari double-tap zoom outside the Apple Pencil canvas
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', (e) => {
+    if (e.target.closest('.annotation-canvas, input, textarea, select')) return;
+    const now = Date.now();
+    if (now - lastTouchEnd <= 300) {
+      e.preventDefault();
+    }
+    lastTouchEnd = now;
+  }, { passive: false });
 }
 
 function updateOfflineBadge() {

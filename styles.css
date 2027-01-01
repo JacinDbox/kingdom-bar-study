@@ -37,6 +37,37 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Disable iPadOS double-tap zoom while keeping scroll & pinch-zoom */
+html,
+body,
+button,
+a,
+input,
+select,
+textarea,
+label,
+summary,
+.btn,
+.nav-item,
+.choice-btn,
+.flashcard-box,
+.building-card,
+.vault-item {
+  touch-action: manipulation;
+}
+
+/* Prevent Safari auto-zoom when tapping text fields (must be at least 16px) */
+@media (pointer: coarse) {
+  .global-search,
+  input[type="text"],
+  input[type="number"],
+  input[type="date"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* ---------- App Shell Layout ---------- */
 .app-shell {
   display: flex;
