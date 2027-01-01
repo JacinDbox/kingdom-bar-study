@@ -7,710 +7,882 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="JurisKeep" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>JurisKeep — Kingdom Law Study Hub</title>
+  <meta name="theme-color" content="#0b0f17" />
+  <title>JurisKeep — Sovereign Law Study Hub</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-crest">⚖️</span>
-      <div>
-        <h1>JurisKeep</h1>
-        <span id="offlineBadge" class="status-pill">Checking offline cache…</span>
-      </div>
-    </div>
+  <div class="app-shell">
+    <!-- Mobile / Compact Drawer Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
 
-    <div class="hud-stats">
-      <div class="stat-chip" title="Gold Coins">
-        <span>🪙</span>
-        <strong id="hudCoins">0</strong>
+    <!-- LEFT COMMAND SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/>
+            <path d="M12 8v8M8.5 11.5h7"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-eyebrow">COMMAND CENTER</span>
+          <h1 class="brand-title">JURISKEEP</h1>
+        </div>
       </div>
-      <div class="stat-chip" title="Total Study Hours">
-        <span>⏳</span>
-        <strong id="hudHours">0.0h</strong>
-      </div>
-      <div class="stat-chip" id="hudGateChip" title="15-Min Study Upgrade Gate">
-        <span id="hudGateIcon">🔒</span>
-        <strong id="hudGateText">Gate Locked</strong>
-      </div>
-      <button class="btn btn-ghost" id="btnCheckUpdate" title="Pull latest version from GitHub Pages">↻ Update</button>
-      <button class="btn btn-ghost" id="btnExportBackup" title="Download JSON backup to iPad/Drive">⬇ Backup</button>
-      <label class="btn btn-ghost file-label" title="Restore JSON backup">
-        ⬆ Restore
-        <input type="file" id="inputImportBackup" accept="application/json,.json" hidden />
-      </label>
-    </div>
-  </header>
 
-  <nav class="tabbar" role="tablist">
-    <button class="tab-btn active" data-tab="hub">🏰 Village &amp; Hub</button>
-    <button class="tab-btn" data-tab="academy">🎓 Academy</button>
-    <button class="tab-btn" data-tab="barracks">⚔️ Barracks (Raids)</button>
-    <button class="tab-btn" data-tab="library">📚 Library (Digests)</button>
-  </nav>
+      <!-- Rank / Tree Progress Card -->
+      <div class="rank-card">
+        <div class="rank-card-top">
+          <span id="sidebarRankBadge" class="rank-badge">STAGE 1 · SPROUT</span>
+          <span id="sidebarCoinsMini" class="rank-xp">0 GOLD</span>
+        </div>
+        <div class="rank-bar-track">
+          <div id="sidebarTreeBar" class="rank-bar-fill" style="width: 0%"></div>
+        </div>
+        <div id="sidebarRankSub" class="rank-sub">Initiate of the Codal Texts</div>
+      </div>
 
-  <main class="container">
-    <!-- TAB 1: VILLAGE & STUDY HUB -->
-    <section id="tab-hub" class="tab-panel active">
-      <div class="grid-two">
-        <!-- Clocktower Study Timer -->
-        <article class="card">
-          <div class="card-header">
-            <h2>🕰️ Clocktower — Study Timer</h2>
-            <span id="timerStateBadge" class="pill pill-muted">Clocked Out</span>
+      <!-- Navigation Groups -->
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <div class="nav-group-label">SOVEREIGN COMMAND</div>
+
+        <button class="nav-item active" data-nav-tab="hub">
+          <span class="nav-icon">◆</span>
+          <span class="nav-copy">
+            <strong>The Keep</strong>
+            <small>Village, Timer &amp; Tree</small>
+          </span>
+        </button>
+
+        <button class="nav-item" data-nav-tab="library">
+          <span class="nav-icon">▤</span>
+          <span class="nav-copy">
+            <strong>The Library</strong>
+            <small>Digests &amp; Pencil Studio</small>
+          </span>
+        </button>
+
+        <button class="nav-item" data-nav-tab="academy" data-nav-subtab="quiz">
+          <span class="nav-icon">✕</span>
+          <span class="nav-copy">
+            <strong>The Arena</strong>
+            <small>Bar Exam &amp; Endless Mode</small>
+          </span>
+        </button>
+
+        <button class="nav-item" data-nav-tab="academy" data-nav-subtab="flashcards">
+          <span class="nav-icon">◈</span>
+          <span class="nav-copy">
+            <strong>Flashcard Sanctum</strong>
+            <small>Active Recall Decks</small>
+          </span>
+        </button>
+
+        <button class="nav-item" data-nav-tab="barracks">
+          <span class="nav-icon">⚔</span>
+          <span class="nav-copy">
+            <strong>The Barracks</strong>
+            <small>Knight Typing Raids</small>
+          </span>
+        </button>
+
+        <div class="nav-group-label">STRATEGY &amp; RECORDS</div>
+
+        <button class="nav-item" data-nav-tab="academy" data-nav-subtab="bank">
+          <span class="nav-icon">＋</span>
+          <span class="nav-copy">
+            <strong>Private Vault</strong>
+            <small>Custom Qs &amp; Flashcards</small>
+          </span>
+        </button>
+
+        <button class="nav-item" data-nav-tab="academy" data-nav-subtab="weights">
+          <span class="nav-icon">⚖</span>
+          <span class="nav-copy">
+            <strong>2027 Bar Weights</strong>
+            <small>Bulletin No. 1-2027</small>
+          </span>
+        </button>
+
+        <button class="nav-item" data-nav-tab="hub" data-scroll-target="calendarSection">
+          <span class="nav-icon">◷</span>
+          <span class="nav-copy">
+            <strong>The King's Calendar</strong>
+            <small>Schedule &amp; Deadlines</small>
+          </span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Footer -->
+      <div class="sidebar-footer">
+        <div class="footer-status-row">
+          <span id="offlineBadge" class="status-dot-text">Checking cache…</span>
+        </div>
+        <div class="footer-actions">
+          <button class="btn-link" id="btnExportBackup" title="Download JSON backup">↓ Backup</button>
+          <label class="btn-link" title="Restore JSON backup">
+            ↑ Restore
+            <input type="file" id="inputImportBackup" accept="application/json,.json" hidden />
+          </label>
+          <button class="btn-link" id="btnCheckUpdate" title="Pull latest update">↻ Update</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT WORKSPACE -->
+    <div class="workspace">
+      <!-- TOP UTILITY BAR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btnMobileMenu" class="icon-btn mobile-only" aria-label="Toggle Menu">☰</button>
+          <div class="search-wrap">
+            <span class="search-icon" aria-hidden="true">⌕</span>
+            <input
+              type="text"
+              id="globalSearchInput"
+              class="global-search"
+              placeholder="Search digests, G.R. numbers, doctrines, questions, flashcards…"
+              autocomplete="off"
+            />
+            <div id="globalSearchResults" class="search-dropdown hidden"></div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="hud-pill" title="Gold Coins">
+            <span class="gold-dot">●</span>
+            <strong id="hudCoins">0</strong>
+            <span class="pill-unit">GOLD</span>
           </div>
 
-          <div class="timer-display" id="timerDisplay">00:00:00</div>
+          <div class="hud-pill" title="Total Logged Study Hours">
+            <strong id="hudHours">0.0h</strong>
+          </div>
 
-          <div class="gate-progress-wrap">
-            <div class="progress-meta">
-              <span id="gateProgressLabel">15-min Upgrade Gate: 0:00 / 15:00</span>
-              <span id="sessionCoinsPreview">+0 🪙 pending</span>
+          <div class="hud-pill gate-pill" id="hudGateChip" title="15-Min Study Upgrade Gate">
+            <span id="hudGateIcon">LOCK</span>
+            <strong id="hudGateText">15m Gate</strong>
+          </div>
+
+          <div class="topbar-timer">
+            <span id="topTimerReadout" class="mono-clock">00:00:00</span>
+            <button id="btnTopTimerToggle" class="btn btn-surface btn-xs">Start Timer</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- MAIN SCROLL CONTENT -->
+      <main class="main-content">
+        <!-- TAB 1: THE KEEP (VILLAGE & HUB) -->
+        <section id="tab-hub" class="tab-panel active">
+          <!-- Royal Hero Banner -->
+          <article class="hero-banner">
+            <div class="hero-copy">
+              <div id="heroDateLine" class="hero-date">LOADING DATE…</div>
+              <h2 class="hero-title">WELCOME BACK TO JURISKEEP, COUNSEL.</h2>
+              <p class="hero-sub">Every doctrine mastered today strengthens your kingdom for the 2027 Philippine Bar Examinations.</p>
             </div>
-            <div class="progress-track">
-              <div class="progress-fill" id="gateProgressBar" style="width: 0%"></div>
+            <div class="hero-actions">
+              <button id="btnHeroStudy" class="btn btn-gold">Continue Studying →</button>
+              <button id="btnHeroArena" class="btn btn-surface">Enter The Arena</button>
+            </div>
+          </article>
+
+          <!-- 6 KPI Stat Cards (Royal Chambers Style) -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">GOLD TREASURY</div>
+              <div id="kpiCoins" class="kpi-value">0</div>
+              <div class="kpi-sub">Village upgrade funds</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">STUDY HOURS</div>
+              <div id="kpiHours" class="kpi-value">0.0h</div>
+              <div id="kpiTreeSub" class="kpi-sub">Stage 1 · Sprout</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">QUESTIONS ANSWERED</div>
+              <div id="kpiAnswered" class="kpi-value">0</div>
+              <div id="kpiAccuracySub" class="kpi-sub">0% accuracy</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">BEST RECALL STREAK</div>
+              <div id="kpiBestStreak" class="kpi-value">0</div>
+              <div class="kpi-sub">Endless Mode record</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">RAIDS CONQUERED</div>
+              <div id="kpiRaidWins" class="kpi-value">0</div>
+              <div id="kpiWpmSub" class="kpi-sub">Best speed: 0 WPM</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">CASE DIGESTS</div>
+              <div id="kpiDigests" class="kpi-value">0</div>
+              <div id="kpiFlashcardSub" class="kpi-sub">0 flashcards active</div>
             </div>
           </div>
 
-          <div class="btn-row">
-            <button id="btnClockToggle" class="btn btn-primary btn-lg">Clock In to Study</button>
-            <button id="btnManualLogToggle" class="btn btn-secondary">+ Log Offline Reading</button>
-          </div>
-
-          <form id="manualLogForm" class="inline-form hidden">
-            <label>
-              Minutes studied off-app (codal/Goodnotes):
-              <input type="number" id="manualMinutesInput" min="1" max="600" value="15" required />
-            </label>
-            <div class="btn-row">
-              <button type="submit" class="btn btn-primary">Save Minutes</button>
-              <button type="button" id="btnCancelManualLog" class="btn btn-ghost">Cancel</button>
-            </div>
-          </form>
-        </article>
-
-        <!-- Town Tree Growth -->
-        <article class="card">
-          <div class="card-header">
-            <h2>🌳 Town Tree</h2>
-            <span id="treeStageBadge" class="pill pill-gold">Stage 1 · Sprout</span>
-          </div>
-
-          <div class="tree-stage-box">
-            <div id="treeVisual" class="sprite-slot sprite-lg">🌱</div>
-            <div class="tree-info">
-              <p class="tree-title" id="treeStageName">Sprout</p>
-              <p class="muted" id="treeNextHint">Study 2.0h total to reach Sapling</p>
-              <div class="progress-track">
-                <div class="progress-fill fill-green" id="treeProgressBar" style="width: 0%"></div>
+          <!-- Clocktower + Town Tree Row -->
+          <div class="grid-two">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="section-heading">CLOCKTOWER — STUDY TIMER</h3>
+                  <p class="muted small">Log 15 minutes in a session to unlock today's village upgrades.</p>
+                </div>
+                <span id="timerStateBadge" class="badge badge-muted">CLOCKED OUT</span>
               </div>
-              <p class="small muted" id="treeHoursSummary">0.00 hrs logged across all sessions</p>
-            </div>
-          </div>
-        </article>
-      </div>
 
-      <!-- Village Buildings Grid -->
-      <article class="card">
-        <div class="card-header">
-          <div>
-            <h2>🏰 Kingdom Village</h2>
-            <p class="muted small">Complete a 15-minute study session today to unlock upgrades, then spend coins earned from study, exams &amp; raids.</p>
-          </div>
-          <span id="villageLevelSummary" class="pill">Total Tier: 0 / 15</span>
-        </div>
+              <div class="timer-display" id="timerDisplay">00:00:00</div>
 
-        <div id="buildingsGrid" class="buildings-grid"></div>
-      </article>
+              <div class="gate-progress-wrap">
+                <div class="progress-meta">
+                  <span id="gateProgressLabel">15-min Upgrade Gate: 0:00 / 15:00</span>
+                  <span id="sessionCoinsPreview" class="gold-text">+0 Gold pending</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="gateProgressBar" style="width: 0%"></div>
+                </div>
+              </div>
 
-      <div class="grid-two">
-        <!-- Word / Term of the Day -->
-        <article class="card">
-          <div class="card-header">
-            <h2>📜 Word &amp; Term of the Day</h2>
-            <span id="wotdSubjectBadge" class="pill">—</span>
-          </div>
-          <h3 id="wotdTerm" class="wotd-term">Loading…</h3>
-          <p class="small muted" id="wotdOrigin"></p>
-          <p id="wotdDefinition" class="wotd-def"></p>
-          <p class="small citation" id="wotdCitation"></p>
-          <div class="btn-row">
-            <button id="btnClaimWotd" class="btn btn-gold">Claim Daily +15 🪙</button>
-          </div>
-        </article>
+              <div class="btn-row">
+                <button id="btnClockToggle" class="btn btn-gold">Clock In to Study</button>
+                <button id="btnManualLogToggle" class="btn btn-surface">+ Log Offline Reading</button>
+              </div>
 
-        <!-- Exam Calendar -->
-        <article class="card">
-          <div class="card-header">
-            <h2>📅 Upcoming Exam Calendar</h2>
-            <button id="btnToggleExamForm" class="btn btn-secondary btn-sm">+ Add Exam</button>
-          </div>
+              <form id="manualLogForm" class="inline-form hidden">
+                <label class="field-group">
+                  <span>Minutes studied off-app (codal / Goodnotes)</span>
+                  <input type="number" id="manualMinutesInput" min="1" max="600" value="15" required />
+                </label>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-gold btn-sm">Save Minutes</button>
+                  <button type="button" id="btnCancelManualLog" class="btn btn-ghost btn-sm">Cancel</button>
+                </div>
+              </form>
+            </article>
 
-          <form id="examForm" class="inline-form hidden">
-            <input type="text" id="examTitleInput" placeholder="Exam title (e.g., CivPro Midterm)" required />
-            <div class="form-row">
-              <input type="date" id="examDateInput" required />
-              <select id="examSubjectInput"></select>
-            </div>
-            <div class="btn-row">
-              <button type="submit" class="btn btn-primary btn-sm">Add to Calendar</button>
-              <button type="button" id="btnCancelExamForm" class="btn btn-ghost btn-sm">Cancel</button>
-            </div>
-          </form>
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="section-heading">SOVEREIGN TOWN TREE</h3>
+                  <p class="muted small">Grows permanently with your cumulative study hours.</p>
+                </div>
+                <span id="treeStageBadge" class="badge badge-gold">STAGE 1 · SPROUT</span>
+              </div>
 
-          <ul id="examList" class="exam-list"></ul>
-        </article>
-      </div>
-    </section>
-
-    <!-- TAB 2: ACADEMY -->
-    <section id="tab-academy" class="tab-panel">
-      <div class="subtab-bar">
-        <div class="subtab-buttons">
-          <button class="subtab-btn active" data-subtab="quiz">📝 Quiz &amp; Bar Exam</button>
-          <button class="subtab-btn" data-subtab="endless">♾️ Endless Mode</button>
-          <button class="subtab-btn" data-subtab="flashcards">🗂️ Flashcards</button>
-          <button class="subtab-btn" data-subtab="bank">➕ Manage Bank</button>
-          <button class="subtab-btn" data-subtab="weights">⚖️ 2027 Bar Weights</button>
-        </div>
-        <span id="academyStatsBadge" class="pill pill-gold">0 Answered · Best Streak: 0</span>
-      </div>
-
-      <!-- SUBTAB 2A: QUIZ & BAR EXAM SIMULATOR -->
-      <div id="acad-quiz" class="subtab-panel active">
-        <article id="quizSetupCard" class="card">
-          <div class="card-header">
-            <div>
-              <h2>📝 Custom Exam &amp; Drill Builder</h2>
-              <p class="muted small">Mix MCQ, Identification, and ALAC Bar Essays with an optional Examplify-style countdown timer.</p>
-            </div>
-            <span id="quizAvailableCount" class="pill">0 matching items</span>
+              <div class="tree-stage-box">
+                <div id="treeVisual" class="sprite-slot sprite-lg">🌱</div>
+                <div class="tree-info">
+                  <p class="tree-title" id="treeStageName">Sprout</p>
+                  <p class="muted small" id="treeNextHint">Study 2.0h total to reach Sapling</p>
+                  <div class="progress-track" style="margin:10px 0;">
+                    <div class="progress-fill fill-gold" id="treeProgressBar" style="width: 0%"></div>
+                  </div>
+                  <p class="small muted" id="treeHoursSummary">0.00 hrs logged across all sessions</p>
+                </div>
+              </div>
+            </article>
           </div>
 
-          <div class="filter-grid">
-            <label class="field-group">
-              <span>Subject</span>
-              <select id="quizSubjectFilter"></select>
-            </label>
-            <label class="field-group">
-              <span>Question Type</span>
-              <select id="quizTypeFilter">
-                <option value="ALL">All Types (Mixed)</option>
-                <option value="mcq">Multiple Choice (MCQ · +10 🪙)</option>
-                <option value="identification">Identification (+20 🪙)</option>
-                <option value="bar_essay">Bar Essay ALAC (+75–100 🪙)</option>
-              </select>
-            </label>
-            <label class="field-group">
-              <span>Question Count</span>
-              <select id="quizCountFilter">
-                <option value="ALL">All Matching</option>
-                <option value="5">5 Questions</option>
-                <option value="10">10 Questions</option>
-                <option value="20">20 Questions (Full Bar Set)</option>
-              </select>
-            </label>
-            <label class="field-group">
-              <span>Exam Timer</span>
-              <select id="quizTimerFilter">
-                <option value="0">Untimed Practice</option>
-                <option value="15">15 Minutes</option>
-                <option value="30">30 Minutes</option>
-                <option value="60">60 Minutes</option>
-                <option value="240">4 Hours (Full Bar Session)</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="btn-row">
-            <button id="btnStartQuiz" class="btn btn-primary btn-lg">Start Session</button>
-            <button id="btnGoToAddFromQuiz" class="btn btn-secondary">+ Add Custom Question</button>
-          </div>
-        </article>
-
-        <article id="quizRunnerCard" class="card hidden">
-          <div class="card-header">
-            <div>
-              <span id="quizProgressLabel" class="pill">Question 1 of 6</span>
-              <span id="quizTimerPill" class="pill pill-gold hidden">00:00</span>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <span id="quizScorePill" class="pill pill-live">Session: +0 🪙</span>
-              <button id="btnQuitQuiz" class="btn btn-ghost btn-sm">Exit</button>
-            </div>
-          </div>
-
-          <div class="progress-track" style="margin-bottom:16px;">
-            <div id="quizProgressBar" class="progress-fill" style="width:0%"></div>
-          </div>
-
-          <div id="quizMetaRow" class="meta-badges"></div>
-          <div id="quizPrompt" class="question-prompt"></div>
-          <div id="quizInputArea"></div>
-          <div id="quizFeedbackBox" class="feedback-box hidden"></div>
-          <div id="quizActionRow" class="btn-row"></div>
-        </article>
-
-        <article id="quizSummaryCard" class="card hidden">
-          <div class="card-header">
-            <h2>🏁 Session Complete</h2>
-          </div>
-          <div id="quizSummaryStats" class="summary-grid"></div>
-          <div class="btn-row">
-            <button id="btnQuizAgain" class="btn btn-primary">Configure New Session</button>
-          </div>
-        </article>
-      </div>
-
-      <!-- SUBTAB 2B: ENDLESS MODE (WITH EXAM TYPE SELECTOR) -->
-      <div id="acad-endless" class="subtab-panel">
-        <article class="card">
-          <div class="card-header">
-            <div>
-              <h2>♾️ Endless Mode</h2>
-              <p class="muted small">Choose your subject and exam format (MCQ, Identification, Bar Essay ALAC, or Mixed). Every 5 consecutive completions grants +5 🪙 bonus.</p>
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <span id="endlessStreakPill" class="pill pill-gold">🔥 Streak: 0</span>
-              <span id="endlessBestPill" class="pill">🏆 Best: 0</span>
-            </div>
-          </div>
-
-          <div class="endless-controls">
-            <select id="endlessSubjectFilter" aria-label="Endless Subject"></select>
-            <select id="endlessTypeFilter" aria-label="Endless Exam Type">
-              <option value="ALL">All Exam Types (MCQ + ID + Essay)</option>
-              <option value="objective">Objective Only (MCQ + ID)</option>
-              <option value="mcq">Multiple Choice (MCQ Only)</option>
-              <option value="identification">Identification Only</option>
-              <option value="bar_essay">Bar Essay (ALAC Only)</option>
-            </select>
-            <button id="btnStartEndless" class="btn btn-primary">Start Endless Run</button>
-            <button id="btnStopEndless" class="btn btn-ghost hidden">End Run</button>
-            <span id="endlessAvailablePill" class="pill pill-muted">0 matching</span>
-            <span id="endlessNextBonusHint" class="small muted">5 more for +5 🪙 bonus</span>
-          </div>
-        </article>
-
-        <article id="endlessArenaCard" class="card hidden">
-          <div id="endlessMetaRow" class="meta-badges"></div>
-          <div id="endlessPrompt" class="question-prompt"></div>
-          <div id="endlessInputArea"></div>
-          <div id="endlessFeedbackBox" class="feedback-box hidden"></div>
-          <div class="btn-row">
-            <button id="btnNextEndless" class="btn btn-primary hidden">Next Question →</button>
-          </div>
-        </article>
-      </div>
-
-      <!-- SUBTAB 2C: FLASHCARDS -->
-      <div id="acad-flashcards" class="subtab-panel">
-        <article class="card">
-          <div class="card-header">
-            <div>
-              <h2>🗂️ Active-Recall Flashcards</h2>
-              <p class="muted small">Review and rate 10 cards to earn +15 🪙 for your village.</p>
-            </div>
-            <span id="fcDeckProgressPill" class="pill pill-gold">Reward Progress: 0 / 10</span>
-          </div>
-
-          <div class="endless-controls" style="margin-bottom:16px;">
-            <select id="fcSubjectFilter"></select>
-            <span id="fcCardCounter" class="pill">Card 0 / 0</span>
-            <button id="btnFcShuffle" class="btn btn-secondary btn-sm">🔀 Shuffle</button>
-          </div>
-
-          <div id="fcCardBox" class="flashcard-box" tabindex="0" role="button" aria-label="Flip flashcard">
-            <div class="flashcard-top">
-              <span id="fcCardFaceBadge" class="pill">FRONT</span>
-              <span id="fcCardSubject" class="pill pill-muted">—</span>
-            </div>
-            <div id="fcCardText" class="flashcard-text">No cards in this filter yet.</div>
-            <div id="fcCardCitation" class="small citation hidden"></div>
-            <div id="fcFlipHint" class="small muted">Tap card or press Flip to reveal answer</div>
-          </div>
-
-          <div class="btn-row" style="justify-content:center; margin-top:16px;">
-            <button id="btnFcFlip" class="btn btn-primary">Flip Card</button>
-          </div>
-
-          <div id="fcRatingRow" class="btn-row hidden" style="justify-content:center; margin-top:12px;">
-            <button id="btnFcAgain" class="btn btn-danger">Again (Review Soon)</button>
-            <button id="btnFcGood" class="btn btn-secondary">Good</button>
-            <button id="btnFcEasy" class="btn btn-gold">Easy (Mastered)</button>
-          </div>
-        </article>
-      </div>
-
-      <!-- SUBTAB 2D: MANAGE PRIVATE BANK (ON-DEVICE INDEXEDDB) -->
-      <div id="acad-bank" class="subtab-panel">
-        <div class="grid-two">
+          <!-- Kingdom Village Buildings -->
           <article class="card">
             <div class="card-header">
-              <h2>➕ Add Private Question</h2>
-              <span class="pill pill-live">Saved Locally Only</span>
+              <div>
+                <h3 class="section-heading">KINGDOM VILLAGE — UPGRADEABLE STRUCTURES</h3>
+                <p class="muted small">Complete a 15-minute study session to unlock upgrades, then invest coins earned from drills and raids.</p>
+              </div>
+              <span id="villageLevelSummary" class="badge badge-gold">TIER 0 / 15</span>
             </div>
-            <form id="addQuestionForm" class="stack-form">
-              <div class="form-row">
-                <label class="field-group">
-                  <span>Type</span>
-                  <select id="addQType">
-                    <option value="mcq">Multiple Choice (MCQ)</option>
-                    <option value="identification">Identification</option>
-                    <option value="bar_essay">Bar Essay (ALAC)</option>
-                  </select>
-                </label>
+            <div id="buildingsGrid" class="buildings-grid"></div>
+          </article>
+
+          <!-- Bottom Row: Word of the Day + Calendar -->
+          <div class="grid-two" id="calendarSection">
+            <article class="card">
+              <div class="card-header">
+                <h3 class="section-heading">WORD &amp; TERM OF THE DAY</h3>
+                <span id="wotdSubjectBadge" class="badge badge-muted">—</span>
+              </div>
+              <h4 id="wotdTerm" class="wotd-term">Loading…</h4>
+              <p class="small muted" id="wotdOrigin"></p>
+              <p id="wotdDefinition" class="wotd-def"></p>
+              <p class="small citation" id="wotdCitation"></p>
+              <div class="btn-row">
+                <button id="btnClaimWotd" class="btn btn-gold btn-sm">Claim Daily +15 Gold</button>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <h3 class="section-heading">UPCOMING ACADEMIC DEADLINES</h3>
+                <button id="btnToggleExamForm" class="btn btn-gold btn-xs">+ Event</button>
+              </div>
+
+              <form id="examForm" class="inline-form hidden">
+                <input type="text" id="examTitleInput" placeholder="Exam title (e.g., CivPro Midterm)" required />
+                <div class="form-row">
+                  <input type="date" id="examDateInput" required />
+                  <select id="examSubjectInput"></select>
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-gold btn-sm">Add Deadline</button>
+                  <button type="button" id="btnCancelExamForm" class="btn btn-ghost btn-sm">Cancel</button>
+                </div>
+              </form>
+
+              <ul id="examList" class="exam-list"></ul>
+            </article>
+          </div>
+        </section>
+
+        <!-- TAB 2: ACADEMY (THE ARENA, FLASHCARDS, PRIVATE VAULT & WEIGHTS) -->
+        <section id="tab-academy" class="tab-panel">
+          <div class="subtab-bar">
+            <div class="subtab-buttons">
+              <button class="subtab-btn active" data-subtab="quiz">Bar Exam &amp; Quiz</button>
+              <button class="subtab-btn" data-subtab="endless">Endless Mode</button>
+              <button class="subtab-btn" data-subtab="flashcards">Flashcard Sanctum</button>
+              <button class="subtab-btn" data-subtab="bank">Private Vault (+ Add)</button>
+              <button class="subtab-btn" data-subtab="weights">2027 Bar Weights</button>
+            </div>
+            <span id="academyStatsBadge" class="badge badge-gold">0 Answered · Best Streak: 0</span>
+          </div>
+
+          <!-- SUBTAB 2A: QUIZ & BAR EXAM SIMULATOR -->
+          <div id="acad-quiz" class="subtab-panel active">
+            <article id="quizSetupCard" class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="section-heading">CUSTOM EXAM &amp; BAR SIMULATOR</h3>
+                  <p class="muted small">Mix MCQ, Identification, and ALAC Bar Essays with an optional Examplify-style countdown timer.</p>
+                </div>
+                <span id="quizAvailableCount" class="badge badge-muted">0 matching items</span>
+              </div>
+
+              <div class="filter-grid">
                 <label class="field-group">
                   <span>Subject</span>
-                  <select id="addQSubject"></select>
+                  <select id="quizSubjectFilter"></select>
                 </label>
+                <label class="field-group">
+                  <span>Question Type</span>
+                  <select id="quizTypeFilter">
+                    <option value="ALL">All Types (Mixed)</option>
+                    <option value="mcq">Multiple Choice (MCQ · +10 Gold)</option>
+                    <option value="identification">Identification (+20 Gold)</option>
+                    <option value="bar_essay">Bar Essay ALAC (+75–100 Gold)</option>
+                  </select>
+                </label>
+                <label class="field-group">
+                  <span>Question Count</span>
+                  <select id="quizCountFilter">
+                    <option value="ALL">All Matching</option>
+                    <option value="5">5 Questions</option>
+                    <option value="10">10 Questions</option>
+                    <option value="20">20 Questions (Full Bar Set)</option>
+                  </select>
+                </label>
+                <label class="field-group">
+                  <span>Exam Timer</span>
+                  <select id="quizTimerFilter">
+                    <option value="0">Untimed Practice</option>
+                    <option value="15">15 Minutes</option>
+                    <option value="30">30 Minutes</option>
+                    <option value="60">60 Minutes</option>
+                    <option value="240">4 Hours (Full Bar Session)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="btn-row">
+                <button id="btnStartQuiz" class="btn btn-gold">Begin Examination →</button>
+                <button id="btnGoToAddFromQuiz" class="btn btn-surface">+ Add Private Question</button>
+              </div>
+            </article>
+
+            <article id="quizRunnerCard" class="card hidden">
+              <div class="card-header">
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <span id="quizProgressLabel" class="badge badge-muted">Question 1 of 6</span>
+                  <span id="quizTimerPill" class="badge badge-gold hidden">00:00</span>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <span id="quizScorePill" class="badge badge-live">Session: +0 Gold</span>
+                  <button id="btnQuitQuiz" class="btn btn-ghost btn-xs">Exit</button>
+                </div>
+              </div>
+
+              <div class="progress-track" style="margin-bottom:16px;">
+                <div id="quizProgressBar" class="progress-fill fill-gold" style="width:0%"></div>
+              </div>
+
+              <div id="quizMetaRow" class="meta-badges"></div>
+              <div id="quizPrompt" class="question-prompt"></div>
+              <div id="quizInputArea"></div>
+              <div id="quizFeedbackBox" class="feedback-box hidden"></div>
+              <div id="quizActionRow" class="btn-row"></div>
+            </article>
+
+            <article id="quizSummaryCard" class="card hidden">
+              <div class="card-header">
+                <h3 class="section-heading">EXAMINATION COMPLETE</h3>
+              </div>
+              <div id="quizSummaryStats" class="kpi-grid"></div>
+              <div class="btn-row">
+                <button id="btnQuizAgain" class="btn btn-gold">Configure New Session</button>
+              </div>
+            </article>
+          </div>
+
+          <!-- SUBTAB 2B: ENDLESS MODE -->
+          <div id="acad-endless" class="subtab-panel">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="section-heading">ENDLESS RECALL MODE</h3>
+                  <p class="muted small">Choose subject and exam format (MCQ, Identification, Bar Essay ALAC, or Mixed). Every 5 consecutive completions earns +5 bonus Gold.</p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <span id="endlessStreakPill" class="badge badge-gold">Streak: 0</span>
+                  <span id="endlessBestPill" class="badge badge-muted">Best: 0</span>
+                </div>
+              </div>
+
+              <div class="endless-controls">
+                <select id="endlessSubjectFilter" aria-label="Endless Subject"></select>
+                <select id="endlessTypeFilter" aria-label="Endless Exam Type">
+                  <option value="ALL">All Exam Types (MCQ + ID + Essay)</option>
+                  <option value="objective">Objective Only (MCQ + ID)</option>
+                  <option value="mcq">Multiple Choice (MCQ Only)</option>
+                  <option value="identification">Identification Only</option>
+                  <option value="bar_essay">Bar Essay (ALAC Only)</option>
+                </select>
+                <button id="btnStartEndless" class="btn btn-gold">Start Endless Run</button>
+                <button id="btnStopEndless" class="btn btn-ghost hidden">End Run</button>
+                <span id="endlessAvailablePill" class="badge badge-muted">0 matching</span>
+                <span id="endlessNextBonusHint" class="small muted">5 more for +5 bonus</span>
+              </div>
+            </article>
+
+            <article id="endlessArenaCard" class="card hidden">
+              <div id="endlessMetaRow" class="meta-badges"></div>
+              <div id="endlessPrompt" class="question-prompt"></div>
+              <div id="endlessInputArea"></div>
+              <div id="endlessFeedbackBox" class="feedback-box hidden"></div>
+              <div class="btn-row">
+                <button id="btnNextEndless" class="btn btn-gold hidden">Next Question →</button>
+              </div>
+            </article>
+          </div>
+
+          <!-- SUBTAB 2C: FLASHCARD SANCTUM -->
+          <div id="acad-flashcards" class="subtab-panel">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="section-heading">FLASHCARD SANCTUM</h3>
+                  <p class="muted small">Review and rate 10 cards to claim +15 Gold for your kingdom.</p>
+                </div>
+                <span id="fcDeckProgressPill" class="badge badge-gold">Reward Progress: 0 / 10</span>
+              </div>
+
+              <div class="endless-controls" style="margin-bottom:16px;">
+                <select id="fcSubjectFilter"></select>
+                <span id="fcCardCounter" class="badge badge-muted">Card 0 / 0</span>
+                <button id="btnFcShuffle" class="btn btn-surface btn-sm">Shuffle Deck</button>
+              </div>
+
+              <div id="fcCardBox" class="flashcard-box" tabindex="0" role="button" aria-label="Flip flashcard">
+                <div class="flashcard-top">
+                  <span id="fcCardFaceBadge" class="badge badge-gold">FRONT</span>
+                  <span id="fcCardSubject" class="badge badge-muted">—</span>
+                </div>
+                <div id="fcCardText" class="flashcard-text">No cards in this filter yet.</div>
+                <div id="fcCardCitation" class="small citation hidden"></div>
+                <div id="fcFlipHint" class="small muted">Tap card or press Flip to reveal doctrine</div>
+              </div>
+
+              <div class="btn-row" style="justify-content:center; margin-top:16px;">
+                <button id="btnFcFlip" class="btn btn-gold">Flip Card</button>
+              </div>
+
+              <div id="fcRatingRow" class="btn-row hidden" style="justify-content:center; margin-top:12px;">
+                <button id="btnFcAgain" class="btn btn-danger">Again (Review Soon)</button>
+                <button id="btnFcGood" class="btn btn-surface">Good</button>
+                <button id="btnFcEasy" class="btn btn-gold">Easy (Mastered)</button>
+              </div>
+            </article>
+          </div>
+
+          <!-- SUBTAB 2D: PRIVATE VAULT -->
+          <div id="acad-bank" class="subtab-panel">
+            <div class="grid-two">
+              <article class="card">
+                <div class="card-header">
+                  <h3 class="section-heading">ADD PRIVATE QUESTION</h3>
+                  <span class="badge badge-live">ON-DEVICE ONLY</span>
+                </div>
+                <form id="addQuestionForm" class="stack-form">
+                  <div class="form-row">
+                    <label class="field-group">
+                      <span>Type</span>
+                      <select id="addQType">
+                        <option value="mcq">Multiple Choice (MCQ)</option>
+                        <option value="identification">Identification</option>
+                        <option value="bar_essay">Bar Essay (ALAC)</option>
+                      </select>
+                    </label>
+                    <label class="field-group">
+                      <span>Subject</span>
+                      <select id="addQSubject"></select>
+                    </label>
+                  </div>
+                  <div class="form-row">
+                    <label class="field-group">
+                      <span>Topic</span>
+                      <input type="text" id="addQTopic" placeholder="e.g., Obligations, Jurisdiction" required />
+                    </label>
+                    <label class="field-group">
+                      <span>Difficulty</span>
+                      <select id="addQDifficulty">
+                        <option value="easy">Easy</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="hard">Hard</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="field-group">
+                    <span>Question Prompt</span>
+                    <textarea id="addQPrompt" rows="3" placeholder="Enter question or Bar fact pattern…" required></textarea>
+                  </label>
+
+                  <div id="addQChoicesWrap" class="stack-form">
+                    <input type="text" id="addQChoiceA" placeholder="Choice A" />
+                    <input type="text" id="addQChoiceB" placeholder="Choice B" />
+                    <input type="text" id="addQChoiceC" placeholder="Choice C" />
+                    <input type="text" id="addQChoiceD" placeholder="Choice D" />
+                    <label class="field-group">
+                      <span>Correct Choice</span>
+                      <select id="addQCorrectIndex">
+                        <option value="0">Choice A</option>
+                        <option value="1">Choice B</option>
+                        <option value="2">Choice C</option>
+                        <option value="3">Choice D</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div id="addQAcceptedWrap" class="stack-form hidden">
+                    <label class="field-group">
+                      <span>Accepted Answers (comma-separated)</span>
+                      <input type="text" id="addQAccepted" placeholder="e.g., dolo, deceit, deliberate intent" />
+                    </label>
+                  </div>
+
+                  <div id="addQDoctrineWrap" class="stack-form hidden">
+                    <label class="field-group">
+                      <span>Suggested Doctrine / Model Answer</span>
+                      <textarea id="addQDoctrine" rows="3" placeholder="Enter controlling rule, case doctrine, or ALAC key points…"></textarea>
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span>Legal Citation / Reference</span>
+                    <input type="text" id="addQReference" placeholder="e.g., Civil Code, Art. 1156" />
+                  </label>
+
+                  <button type="submit" class="btn btn-gold">Save Question to iPad</button>
+                </form>
+              </article>
+
+              <article class="card">
+                <div class="card-header">
+                  <h3 class="section-heading">ADD PRIVATE FLASHCARD</h3>
+                  <span class="badge badge-live">ON-DEVICE ONLY</span>
+                </div>
+                <form id="addFlashcardForm" class="stack-form">
+                  <label class="field-group">
+                    <span>Subject</span>
+                    <select id="addFcSubject"></select>
+                  </label>
+                  <label class="field-group">
+                    <span>Front (Question / Codal Prompt)</span>
+                    <textarea id="addFcFront" rows="3" placeholder="What are the requisites of…" required></textarea>
+                  </label>
+                  <label class="field-group">
+                    <span>Back (Answer / Rule)</span>
+                    <textarea id="addFcBack" rows="3" placeholder="1) ... 2) ... 3) ..." required></textarea>
+                  </label>
+                  <label class="field-group">
+                    <span>Citation (Optional)</span>
+                    <input type="text" id="addFcCitation" placeholder="e.g., Rule 39, Sec. 1" />
+                  </label>
+                  <button type="submit" class="btn btn-gold">Save Flashcard to iPad</button>
+                </form>
+              </article>
+            </div>
+
+            <div class="grid-two">
+              <article class="card">
+                <div class="card-header">
+                  <h3 class="section-heading">SAVED CUSTOM QUESTIONS</h3>
+                  <span class="small muted">Included in Backup</span>
+                </div>
+                <ul id="customQuestionsList" class="exam-list"></ul>
+              </article>
+
+              <article class="card">
+                <div class="card-header">
+                  <h3 class="section-heading">SAVED CUSTOM FLASHCARDS</h3>
+                  <span class="small muted">Included in Backup</span>
+                </div>
+                <ul id="customFlashcardsList" class="exam-list"></ul>
+              </article>
+            </div>
+          </div>
+
+          <!-- SUBTAB 2E: 2027 BAR WEIGHTS -->
+          <div id="acad-weights" class="subtab-panel">
+            <article class="card">
+              <div class="card-header">
+                <h3 class="section-heading">2027 PHILIPPINE BAR SYLLABUS WEIGHTS</h3>
+                <span class="badge badge-gold">BAR BULLETIN NO. 1-2027</span>
+              </div>
+              <p class="muted small">Cut-off: June 30, 2026 · 20 essay problems per subject · 75% weighted general average to pass.</p>
+              <div id="academyDataSummary" class="kpi-grid" style="margin:14px 0;"></div>
+              <h4 class="subhead">SCHEDULE &amp; WEIGHT ALLOCATION</h4>
+              <div id="subjectsWeightList" class="subjects-grid"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- TAB 3: THE BARRACKS — KNIGHT TYPING RAIDS -->
+        <section id="tab-barracks" class="tab-panel">
+          <article id="raidSetupCard" class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="section-heading">THE BARRACKS — KNIGHT TYPING RAIDS</h3>
+                <p class="muted small">Type legal terms, Latin maxims, and codal provisions on your Magic Keyboard to strike enemies and fund your kingdom.</p>
+              </div>
+              <span id="raidStatsBadge" class="badge badge-gold">0 Wins · Best WPM: 0</span>
+            </div>
+
+            <div class="raid-tier-grid">
+              <div class="raid-tier-card">
+                <div class="raid-tier-top">
+                  <span class="tier-crest">I</span>
+                  <div>
+                    <h4>Skirmish — Goblin Clerk</h4>
+                    <span class="badge badge-live">Reward: +40 Gold</span>
+                  </div>
+                </div>
+                <p class="small muted">80 HP · Easy &amp; medium legal terms · 14s enemy strike cycle</p>
+                <button class="btn btn-surface btn-sm" data-start-raid="skirmish">Launch Skirmish</button>
+              </div>
+
+              <div class="raid-tier-card">
+                <div class="raid-tier-top">
+                  <span class="tier-crest">II</span>
+                  <div>
+                    <h4>Standard — Dark Knight</h4>
+                    <span class="badge badge-gold">Reward: +75 Gold</span>
+                  </div>
+                </div>
+                <p class="small muted">150 HP · Mixed &amp; hard Latin maxims · 12s enemy strike cycle</p>
+                <button class="btn btn-gold btn-sm" data-start-raid="standard">Challenge Dark Knight</button>
+              </div>
+
+              <div class="raid-tier-card tier-boss">
+                <div class="raid-tier-top">
+                  <span class="tier-crest crest-boss">III</span>
+                  <div>
+                    <h4>Boss — Demon Lord</h4>
+                    <span class="badge badge-danger">Reward: +150 Gold</span>
+                  </div>
+                </div>
+                <p class="small muted">260 HP · Hard maxims &amp; codal phrases · 11s heavy strikes</p>
+                <button class="btn btn-danger btn-sm" data-start-raid="boss">Fight Demon Lord</button>
+              </div>
+            </div>
+
+            <div class="endless-controls" style="margin-top:16px;">
+              <label class="field-group" style="min-width:220px;">
+                <span>Focus Subject</span>
+                <select id="raidSubjectFilter"></select>
+              </label>
+              <button id="btnToggleRaidPhraseForm" class="btn btn-surface" style="align-self:flex-end;">+ Add Custom Raid Phrase</button>
+            </div>
+
+            <form id="raidPhraseForm" class="inline-form hidden">
+              <div class="form-row">
+                <input type="text" id="raidPhraseTextInput" placeholder="Legal term, maxim, or codal phrase…" required />
+                <select id="raidPhraseSubjectInput"></select>
               </div>
               <div class="form-row">
-                <label class="field-group">
-                  <span>Topic</span>
-                  <input type="text" id="addQTopic" placeholder="e.g., Obligations, Jurisdiction" required />
-                </label>
-                <label class="field-group">
-                  <span>Difficulty</span>
-                  <select id="addQDifficulty">
-                    <option value="easy">Easy</option>
-                    <option value="medium" selected>Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </label>
+                <select id="raidPhraseDiffInput">
+                  <option value="easy">Easy (12 dmg)</option>
+                  <option value="medium" selected>Medium (22 dmg)</option>
+                  <option value="hard">Hard (36 dmg · +2 Gold crit)</option>
+                  <option value="boss">Boss Phrase (50 dmg · +2 Gold crit)</option>
+                </select>
+                <div class="btn-row" style="margin-top:0;">
+                  <button type="submit" class="btn btn-gold btn-sm">Save Phrase</button>
+                  <button type="button" id="btnCancelRaidPhrase" class="btn btn-ghost btn-sm">Cancel</button>
+                </div>
               </div>
-              <label class="field-group">
-                <span>Question Prompt</span>
-                <textarea id="addQPrompt" rows="3" placeholder="Enter question or Bar fact pattern…" required></textarea>
-              </label>
-
-              <div id="addQChoicesWrap" class="stack-form">
-                <input type="text" id="addQChoiceA" placeholder="Choice A" />
-                <input type="text" id="addQChoiceB" placeholder="Choice B" />
-                <input type="text" id="addQChoiceC" placeholder="Choice C" />
-                <input type="text" id="addQChoiceD" placeholder="Choice D" />
-                <label class="field-group">
-                  <span>Correct Choice</span>
-                  <select id="addQCorrectIndex">
-                    <option value="0">Choice A</option>
-                    <option value="1">Choice B</option>
-                    <option value="2">Choice C</option>
-                    <option value="3">Choice D</option>
-                  </select>
-                </label>
-              </div>
-
-              <div id="addQAcceptedWrap" class="stack-form hidden">
-                <label class="field-group">
-                  <span>Accepted Answers (comma-separated)</span>
-                  <input type="text" id="addQAccepted" placeholder="e.g., dolo, deceit, deliberate intent" />
-                </label>
-              </div>
-
-              <div id="addQDoctrineWrap" class="stack-form hidden">
-                <label class="field-group">
-                  <span>Suggested Doctrine / Model Answer</span>
-                  <textarea id="addQDoctrine" rows="3" placeholder="Enter controlling rule, case doctrine, or ALAC key points…"></textarea>
-                </label>
-              </div>
-
-              <label class="field-group">
-                <span>Legal Citation / Reference</span>
-                <input type="text" id="addQReference" placeholder="e.g., Civil Code, Art. 1156" />
-              </label>
-
-              <button type="submit" class="btn btn-primary">Save Question to iPad</button>
             </form>
+
+            <details style="margin-top:14px;">
+              <summary class="small muted" style="cursor:pointer;">Inspect loaded phrase arsenal (<span id="raidPhraseTotalCount">0</span> phrases)</summary>
+              <div id="raidWordsPreview" class="chip-list"></div>
+            </details>
           </article>
 
-          <article class="card">
+          <article id="raidArenaCard" class="card hidden">
             <div class="card-header">
-              <h2>➕ Add Private Flashcard</h2>
-              <span class="pill pill-live">Saved Locally Only</span>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <span id="raidTierBadge" class="badge badge-gold">Boss Raid</span>
+                <span id="raidWpmPill" class="badge badge-muted">0 WPM</span>
+                <span id="raidAccPill" class="badge badge-live">100% Acc</span>
+                <span id="raidComboPill" class="badge badge-muted">Combo x0</span>
+                <span id="raidCritPill" class="badge badge-gold">Crits: +0 Gold</span>
+              </div>
+              <button id="btnRetreatRaid" class="btn btn-ghost btn-xs">Retreat</button>
             </div>
-            <form id="addFlashcardForm" class="stack-form">
-              <label class="field-group">
-                <span>Subject</span>
-                <select id="addFcSubject"></select>
-              </label>
-              <label class="field-group">
-                <span>Front (Question / Codal Prompt)</span>
-                <textarea id="addFcFront" rows="3" placeholder="What are the requisites of…" required></textarea>
-              </label>
-              <label class="field-group">
-                <span>Back (Answer / Rule)</span>
-                <textarea id="addFcBack" rows="3" placeholder="1) ... 2) ... 3) ..." required></textarea>
-              </label>
-              <label class="field-group">
-                <span>Citation (Optional)</span>
-                <input type="text" id="addFcCitation" placeholder="e.g., Rule 39, Sec. 1" />
-              </label>
-              <button type="submit" class="btn btn-primary">Save Flashcard to iPad</button>
-            </form>
+
+            <div class="raid-stage" id="raidStage">
+              <div class="combatant-box">
+                <div id="knightSpriteSlot" class="sprite-slot sprite-lg combat-sprite">⚔</div>
+                <strong>JURIS KNIGHT</strong>
+                <div class="hp-bar-wrap">
+                  <div class="hp-bar-fill hp-player" id="knightHpBar" style="width:100%"></div>
+                </div>
+                <span class="small muted" id="knightHpText">100 / 100 HP</span>
+              </div>
+
+              <div class="battle-center">
+                <div id="raidSlashVfx" class="slash-vfx hidden">CRIT ⚔</div>
+                <div id="raidBattleBanner" class="battle-banner">Type the legal phrase to strike.</div>
+                <div class="enemy-charge-wrap">
+                  <span class="small muted">ENEMY STRIKE GAUGE</span>
+                  <div class="progress-track">
+                    <div class="progress-fill fill-red" id="enemyChargeBar" style="width:0%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="combatant-box">
+                <div id="enemySpriteSlot" class="sprite-slot sprite-lg combat-sprite">👹</div>
+                <strong id="enemyNameLabel">DEMON LORD</strong>
+                <div class="hp-bar-wrap">
+                  <div class="hp-bar-fill hp-enemy" id="enemyHpBar" style="width:100%"></div>
+                </div>
+                <span class="small muted" id="enemyHpText">260 / 260 HP</span>
+              </div>
+            </div>
+
+            <div class="typing-box">
+              <div class="typing-meta">
+                <span id="raidPhraseMeta" class="badge badge-muted">CIV · BOSS</span>
+                <span id="raidPhraseDamageHint" class="small muted">Clean completion = CRITICAL</span>
+              </div>
+              <div id="raidPhraseDisplay" class="phrase-display" aria-live="polite"></div>
+              <input
+                type="text"
+                id="raidTypingInput"
+                class="raid-input"
+                placeholder="Start typing here on your Magic Keyboard…"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+              />
+            </div>
+
+            <div id="raidResultBox" class="feedback-box hidden"></div>
           </article>
-        </div>
+        </section>
 
-        <div class="grid-two">
-          <article class="card">
-            <div class="card-header">
-              <h2>Your Custom Questions</h2>
-              <span class="small muted">Included in ⬇ Backup</span>
-            </div>
-            <ul id="customQuestionsList" class="exam-list"></ul>
-          </article>
-
-          <article class="card">
-            <div class="card-header">
-              <h2>Your Custom Flashcards</h2>
-              <span class="small muted">Included in ⬇ Backup</span>
-            </div>
-            <ul id="customFlashcardsList" class="exam-list"></ul>
-          </article>
-        </div>
-      </div>
-
-      <!-- SUBTAB 2E: 2027 BAR WEIGHTS & BANK OVERVIEW -->
-      <div id="acad-weights" class="subtab-panel">
-        <article class="card">
-          <div class="card-header">
-            <h2>⚖️ 2027 Philippine Bar Exam Weights &amp; Bank Summary</h2>
-            <span class="pill">Bar Bulletin No. 1-2027</span>
-          </div>
-          <p class="muted small">Cutoff: June 30, 2026 · 20 essay problems per subject · 75% weighted general average to pass.</p>
-          <div id="academyDataSummary" class="summary-grid"></div>
-          <h3 class="subhead">Subject Schedule &amp; Weights</h3>
-          <div id="subjectsWeightList" class="subjects-grid"></div>
-        </article>
-      </div>
-    </section>
-
-    <!-- TAB 3: BARRACKS — KNIGHT TYPING RAIDS (Phase 5A) -->
-    <section id="tab-barracks" class="tab-panel">
-      <!-- Raid Setup Card -->
-      <article id="raidSetupCard" class="card">
-        <div class="card-header">
-          <div>
-            <h2>⚔️ Barracks — Knight Typing Raids</h2>
-            <p class="muted small">Type legal terms, Latin maxims, and codal phrases on your Magic Keyboard to slash enemies and earn village gold.</p>
-          </div>
-          <span id="raidStatsBadge" class="pill pill-gold">0 Wins · Best WPM: 0</span>
-        </div>
-
-        <div class="raid-tier-grid">
-          <div class="raid-tier-card">
-            <div class="raid-tier-top">
-              <span class="tier-icon">👺</span>
-              <div>
-                <h3>Skirmish — Minion</h3>
-                <span class="pill pill-live">Reward: +40 🪙</span>
+        <!-- TAB 4: THE LIBRARY — CASE DIGESTS & APPLE PENCIL PRO STUDIO -->
+        <section id="tab-library" class="tab-panel">
+          <div class="library-layout">
+            <aside class="card library-sidebar">
+              <div class="card-header">
+                <h3 class="section-heading">DIGEST VAULT</h3>
+                <button id="btnToggleDigestForm" class="btn btn-gold btn-xs">+ New</button>
               </div>
-            </div>
-            <p class="small muted">80 HP · Easy &amp; medium legal terms · Slow counter-attack (14s)</p>
-            <button class="btn btn-primary btn-sm" data-start-raid="skirmish">Launch Skirmish</button>
-          </div>
 
-          <div class="raid-tier-card">
-            <div class="raid-tier-top">
-              <span class="tier-icon">🛡️</span>
-              <div>
-                <h3>Standard — Dark Knight</h3>
-                <span class="pill pill-gold">Reward: +75 🪙</span>
+              <div class="stack-form" style="margin-bottom:12px;">
+                <input type="text" id="digestSearchInput" placeholder="Filter title, G.R. No., doctrine…" />
+                <select id="digestSubjectFilter"></select>
               </div>
-            </div>
-            <p class="small muted">150 HP · Mixed &amp; hard maxims · Steady strikes (12s)</p>
-            <button class="btn btn-gold btn-sm" data-start-raid="standard">Challenge Dark Knight</button>
-          </div>
 
-          <div class="raid-tier-card tier-boss">
-            <div class="raid-tier-top">
-              <span class="tier-icon">👹</span>
-              <div>
-                <h3>Boss — Demon Lord</h3>
-                <span class="pill pill-danger">Reward: +150 🪙</span>
+              <form id="addDigestForm" class="inline-form hidden" style="margin-bottom:12px;">
+                <strong class="small gold-text">ADD PRIVATE DIGEST / NOTE</strong>
+                <input type="text" id="addDigTitle" placeholder="Case Title or Note Heading *" required />
+                <div class="form-row">
+                  <input type="text" id="addDigGR" placeholder="G.R. No. (optional)" />
+                  <select id="addDigSubject"></select>
+                </div>
+                <div class="form-row">
+                  <input type="text" id="addDigDate" placeholder="Date (e.g., 2024-05-12)" />
+                  <input type="text" id="addDigPonente" placeholder="Ponente (optional)" />
+                </div>
+                <textarea id="addDigFacts" rows="2" placeholder="Facts / Main Notes"></textarea>
+                <textarea id="addDigIssue" rows="2" placeholder="Issue (optional)"></textarea>
+                <textarea id="addDigRuling" rows="2" placeholder="Ruling (optional)"></textarea>
+                <textarea id="addDigDoctrine" rows="2" placeholder="Controlling Doctrine / Takeaway"></textarea>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-gold btn-xs">Save Digest</button>
+                  <button type="button" id="btnCancelDigestForm" class="btn btn-ghost btn-xs">Cancel</button>
+                </div>
+              </form>
+
+              <ul id="digestVaultList" class="vault-list"></ul>
+            </aside>
+
+            <article class="card library-reader">
+              <div class="pencil-toolbar">
+                <div class="tool-group">
+                  <button id="btnModePencil" class="btn btn-xs btn-gold" title="Apple Pencil draws; finger scrolls">Apple Pencil</button>
+                  <button id="btnModeDraw" class="btn btn-xs btn-surface" title="Draw with finger or trackpad">Touch Draw</button>
+                  <button id="btnModeRead" class="btn btn-xs btn-surface" title="Disable drawing to scroll or select text">Read Only</button>
+                </div>
+
+                <div class="tool-group">
+                  <button class="swatch-btn active" data-tool="highlighter" data-color="#fde047" title="Yellow Highlighter" style="background:#fde047;"></button>
+                  <button class="swatch-btn" data-tool="highlighter" data-color="#4ade80" title="Green Highlighter" style="background:#4ade80;"></button>
+                  <button class="swatch-btn" data-tool="highlighter" data-color="#f472b6" title="Pink Highlighter" style="background:#f472b6;"></button>
+                  <button class="swatch-btn" data-tool="highlighter" data-color="#60a5fa" title="Blue Highlighter" style="background:#60a5fa;"></button>
+                  <button class="btn btn-xs btn-surface" id="btnToolPen" data-tool="pen" data-color="#f87171">Red Pen</button>
+                  <button class="btn btn-xs btn-surface" id="btnToolEraser" data-tool="eraser">Eraser</button>
+                  <button class="btn btn-xs btn-surface" id="btnToggleRuler" title="Snap highlights into straight lines">📏 Ruler: OFF</button>
+                </div>
+
+                <div class="tool-group">
+                  <button id="btnToggleInk" class="btn btn-xs btn-gold">Ink: ON</button>
+                  <button id="btnUndoInk" class="btn btn-xs btn-ghost">Undo</button>
+                  <button id="btnClearInk" class="btn btn-xs btn-ghost">Clear</button>
+                </div>
               </div>
-            </div>
-            <p class="small muted">260 HP · Hard maxims &amp; full codal phrases · Heavy strikes (11s)</p>
-            <button class="btn btn-danger btn-sm" data-start-raid="boss">Fight Demon Lord</button>
-          </div>
-        </div>
 
-        <div class="endless-controls" style="margin-top:16px;">
-          <label class="field-group" style="min-width:220px;">
-            <span>Focus Subject (optional)</span>
-            <select id="raidSubjectFilter"></select>
-          </label>
-          <button id="btnToggleRaidPhraseForm" class="btn btn-secondary" style="align-self:flex-end;">+ Add Custom Raid Phrases</button>
-        </div>
+              <p id="pencilModeHint" class="small muted" style="margin:8px 0 12px;">
+                Apple Pencil Mode: Highlight or annotate directly with your Apple Pencil Pro while scrolling normally with your finger.
+              </p>
 
-        <form id="raidPhraseForm" class="inline-form hidden">
-          <div class="form-row">
-            <input type="text" id="raidPhraseTextInput" placeholder="Legal term, maxim, or codal phrase…" required />
-            <select id="raidPhraseSubjectInput"></select>
-          </div>
-          <div class="form-row">
-            <select id="raidPhraseDiffInput">
-              <option value="easy">Easy (12 dmg)</option>
-              <option value="medium" selected>Medium (22 dmg)</option>
-              <option value="hard">Hard (36 dmg · +2 🪙 crit)</option>
-              <option value="boss">Boss Phrase (50 dmg · +2 🪙 crit)</option>
-            </select>
-            <div class="btn-row" style="margin-top:0;">
-              <button type="submit" class="btn btn-primary btn-sm">Save Phrase</button>
-              <button type="button" id="btnCancelRaidPhrase" class="btn btn-ghost btn-sm">Cancel</button>
-            </div>
-          </div>
-        </form>
-
-        <details style="margin-top:14px;">
-          <summary class="small muted" style="cursor:pointer;">View loaded phrase arsenal (<span id="raidPhraseTotalCount">0</span> phrases)</summary>
-          <div id="raidWordsPreview" class="chip-list"></div>
-        </details>
-      </article>
-
-      <!-- Live Raid Arena Card -->
-      <article id="raidArenaCard" class="card hidden">
-        <div class="card-header">
-          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <span id="raidTierBadge" class="pill pill-gold">Boss Raid</span>
-            <span id="raidWpmPill" class="pill">0 WPM</span>
-            <span id="raidAccPill" class="pill pill-live">100% Acc</span>
-            <span id="raidComboPill" class="pill">Combo x0</span>
-            <span id="raidCritPill" class="pill pill-gold">Crits: +0 🪙</span>
-          </div>
-          <button id="btnRetreatRaid" class="btn btn-ghost btn-sm">Retreat</button>
-        </div>
-
-        <div class="raid-stage" id="raidStage">
-          <div class="combatant-box">
-            <div id="knightSpriteSlot" class="sprite-slot sprite-lg combat-sprite">🤺</div>
-            <strong>Juris Knight</strong>
-            <div class="hp-bar-wrap">
-              <div class="hp-bar-fill hp-player" id="knightHpBar" style="width:100%"></div>
-            </div>
-            <span class="small muted" id="knightHpText">100 / 100 HP</span>
-          </div>
-
-          <div class="battle-center">
-            <div id="raidSlashVfx" class="slash-vfx hidden">⚡⚔️⚡</div>
-            <div id="raidBattleBanner" class="battle-banner">Type the legal phrase to strike!</div>
-            <div class="enemy-charge-wrap">
-              <span class="small muted">Enemy Attack Gauge</span>
-              <div class="progress-track">
-                <div class="progress-fill fill-red" id="enemyChargeBar" style="width:0%"></div>
+              <div id="digestStage" class="digest-stage mode-pencil">
+                <div id="digestContent" class="digest-content"></div>
+                <canvas id="digestCanvas" class="annotation-canvas"></canvas>
               </div>
-            </div>
+            </article>
           </div>
-
-          <div class="combatant-box">
-            <div id="enemySpriteSlot" class="sprite-slot sprite-lg combat-sprite">👹</div>
-            <strong id="enemyNameLabel">Demon Lord</strong>
-            <div class="hp-bar-wrap">
-              <div class="hp-bar-fill hp-enemy" id="enemyHpBar" style="width:100%"></div>
-            </div>
-            <span class="small muted" id="enemyHpText">260 / 260 HP</span>
-          </div>
-        </div>
-
-        <div class="typing-box">
-          <div class="typing-meta">
-            <span id="raidPhraseMeta" class="pill pill-muted">CIV · BOSS</span>
-            <span id="raidPhraseDamageHint" class="small muted">Clean completion = CRIT!</span>
-          </div>
-          <div id="raidPhraseDisplay" class="phrase-display" aria-live="polite"></div>
-          <input
-            type="text"
-            id="raidTypingInput"
-            class="raid-input"
-            placeholder="Start typing here on your Magic Keyboard…"
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            spellcheck="false"
-          />
-        </div>
-
-        <div id="raidResultBox" class="feedback-box hidden"></div>
-      </article>
-    </section>
-
-    <!-- TAB 4: LIBRARY — CASE DIGESTS & APPLE PENCIL PRO STUDIO (Phase 5B) -->
-    <section id="tab-library" class="tab-panel">
-      <div class="library-layout">
-        <!-- Left Vault Column -->
-        <aside class="card library-sidebar">
-          <div class="card-header">
-            <h2>📚 Digest Vault</h2>
-            <button id="btnToggleDigestForm" class="btn btn-primary btn-sm">+ New</button>
-          </div>
-
-          <div class="stack-form" style="margin-bottom:12px;">
-            <input type="text" id="digestSearchInput" placeholder="Search title, G.R. No., doctrine…" />
-            <select id="digestSubjectFilter"></select>
-          </div>
-
-          <form id="addDigestForm" class="inline-form hidden" style="margin-bottom:12px;">
-            <strong class="small">Add Private Case Digest / Note (Saved on iPad)</strong>
-            <input type="text" id="addDigTitle" placeholder="Case Title or Note Heading *" required />
-            <div class="form-row">
-              <input type="text" id="addDigGR" placeholder="G.R. No. (optional)" />
-              <select id="addDigSubject"></select>
-            </div>
-            <div class="form-row">
-              <input type="text" id="addDigDate" placeholder="Date (e.g., 2024-05-12)" />
-              <input type="text" id="addDigPonente" placeholder="Ponente (optional)" />
-            </div>
-            <textarea id="addDigFacts" rows="2" placeholder="Facts / Main Notes *"></textarea>
-            <textarea id="addDigIssue" rows="2" placeholder="Issue (optional)"></textarea>
-            <textarea id="addDigRuling" rows="2" placeholder="Ruling (optional)"></textarea>
-            <textarea id="addDigDoctrine" rows="2" placeholder="Controlling Doctrine / Key Takeaway"></textarea>
-            <div class="btn-row">
-              <button type="submit" class="btn btn-primary btn-sm">Save Digest</button>
-              <button type="button" id="btnCancelDigestForm" class="btn btn-ghost btn-sm">Cancel</button>
-            </div>
-          </form>
-
-          <ul id="digestVaultList" class="vault-list"></ul>
-        </aside>
-
-        <!-- Right Reader + Apple Pencil Studio -->
-        <article class="card library-reader">
-          <div class="pencil-toolbar">
-            <div class="tool-group">
-              <button id="btnModePencil" class="btn btn-sm btn-primary" title="Apple Pencil draws; finger scrolls">✏️ Apple Pencil</button>
-              <button id="btnModeDraw" class="btn btn-sm btn-secondary" title="Draw with finger or trackpad">👆 Touch Draw</button>
-              <button id="btnModeRead" class="btn btn-sm btn-secondary" title="Disable drawing to select text or scroll freely">📖 Read Only</button>
-            </div>
-
-            <div class="tool-group">
-              <button class="swatch-btn active" data-tool="highlighter" data-color="#fde047" title="Yellow Highlighter" style="background:#fde047;"></button>
-              <button class="swatch-btn" data-tool="highlighter" data-color="#4ade80" title="Green Highlighter" style="background:#4ade80;"></button>
-              <button class="swatch-btn" data-tool="highlighter" data-color="#f472b6" title="Pink Highlighter" style="background:#f472b6;"></button>
-              <button class="swatch-btn" data-tool="highlighter" data-color="#60a5fa" title="Blue Highlighter" style="background:#60a5fa;"></button>
-              <button class="btn btn-sm btn-secondary" id="btnToolPen" data-tool="pen" data-color="#f87171">🖊️ Red Pen</button>
-              <button class="btn btn-sm btn-secondary" id="btnToolEraser" data-tool="eraser">🧽 Eraser</button>
-            </div>
-
-            <div class="tool-group">
-              <button id="btnToggleInk" class="btn btn-sm btn-gold">👁️ Highlights: ON</button>
-              <button id="btnUndoInk" class="btn btn-sm btn-ghost">↶ Undo</button>
-              <button id="btnClearInk" class="btn btn-sm btn-ghost">🗑 Clear</button>
-            </div>
-          </div>
-
-          <p id="pencilModeHint" class="small muted" style="margin:6px 0 12px;">
-            Apple Pencil Mode: Highlight or annotate directly with your Apple Pencil Pro while scrolling normally with your finger.
-          </p>
-
-          <div id="digestStage" class="digest-stage mode-pencil">
-            <div id="digestContent" class="digest-content"></div>
-            <canvas id="digestCanvas" class="annotation-canvas"></canvas>
-          </div>
-        </article>
-      </div>
-    </section>
-  </main>
+        </section>
+      </main>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 

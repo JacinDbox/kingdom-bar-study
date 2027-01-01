@@ -1,4 +1,4 @@
-const CACHE_NAME = 'juriskeep-v3';
+const CACHE_NAME = 'juriskeep-v4';
 
 const CORE_ASSETS = [
   './',
@@ -41,8 +41,6 @@ self.addEventListener('message', (event) => {
   }
 });
 
-// Network-first when online so new GitHub Pages deploys apply immediately;
-// falls back seamlessly to cached assets when offline.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);

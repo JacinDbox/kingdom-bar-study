@@ -1,4 +1,4 @@
-/* JurisKeep — Offline PWA Core (Phases 1–5 + Endless Exam Types + Apple Pencil Studio) */
+/* JurisKeep — Royal Chambers Edition (Phases 1–5 + Straight-Line Ruler + Global Search) */
 
 const DB_NAME = 'juriskeep_db';
 const DB_VERSION = 1;
@@ -30,10 +30,9 @@ const DEFAULT_STATE = {
     bestEndlessStreak: 0,
     essaysCompleted: 0
   },
-  /* Phase 5 additions (backward-compatible) */
   customRaidWords: [],
   customDigests: [],
-  digestAnnotations: {}, // { [digestId]: [{ tool, color, width, alpha, points: [{x, y}] }] }
+  digestAnnotations: {},
   raidStats: {
     wins: 0,
     bossesDefeated: 0,
@@ -92,6 +91,8 @@ const APP = {
   timerInterval: null,
   swReady: false,
   swRegistration: null,
+  activeTab: 'hub',
+  activeSubtab: 'quiz',
 
   quiz: {
     active: false,
@@ -139,9 +140,11 @@ const APP = {
   },
   library: {
     activeDigestId: null,
-    mode: 'pencil',       // 'pencil' | 'draw' | 'read'
-    tool: 'highlighter',  // 'highlighter' | 'pen' | 'eraser'
+    mode: 'pencil',
+    tool: 'highlighter',
     color: '#fde047',
+    ruler: false,
+    rulerStart: null,
     showInk: true,
     isDrawing: false,
     activePointerId: null,
@@ -285,10 +288,10 @@ function showToast(message) {
   toastTimeout = setTimeout(() => el.classList.add('hidden'), 3200);
 }
 
-function renderSpriteHtml(filename, fallbackEmoji) {
+function renderSpriteHtml(filename, fallbackGlyph) {
   const safeFile = escapeHtml(filename);
-  const safeEmoji = escapeHtml(fallbackEmoji);
-  return `<img src="./sprites/${safeFile}" alt="" onerror="const p=this.parentNode; this.remove(); if(p) p.textContent='${safeEmoji}';" />`;
+  const safeGlyph = escapeHtml(fallbackGlyph);
+  return `<img src="./sprites/${safeFile}" alt="" onerror="const p=this.parentNode; this.remove(); if(p) p.textContent='${safeGlyph}';" />`;
 }
 
 function getAllQuestions() {
@@ -309,7 +312,59 @@ function getAllDigests() {
 
 function getSubjectColor(subjectId) {
   const found = APP.subjects?.subjects?.find((s) => s.id === subjectId);
-  return found ? found.colorHex : '#64748b';
+  return found ? found.colorHex : '#d4a656';
+}
+
+/* ---------- Navigation Helper ---------- */
+function closeMobileDrawer() {
+  document.getElementById('sidebar')?.classList.remove('open');
+  document.getElementById('sidebarBackdrop')?.classList.add('hidden');
+}
+
+function navigateTo(tabId, subtabId = null, scrollTargetId = null) {
+  if (tabId !== 'barracks' && APP.raid.active) {
+    exitRaidArena();
+    showToast('Paused & exited active raid.');
+  }
+
+  APP.activeTab = tabId;
+  document.querySelectorAll('.tab-panel').forEach((p) => {
+    p.classList.toggle('active', p.id === `tab-${tabId}`);
+  });
+
+  if (tabId === 'academy' && subtabId) {
+    switchAcademySubtab(subtabId);
+  }
+
+  // Highlight active sidebar item
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    const matchTab = btn.dataset.navTab === tabId;
+    const btnSub = btn.dataset.navSubtab || null;
+    const btnScroll = btn.dataset.scrollTarget || null;
+    let isActive = false;
+    if (scrollTargetId) {
+      isActive = btnScroll === scrollTargetId;
+    } else if (tabId === 'academy') {
+      isActive = matchTab && btnSub === APP.activeSubtab;
+    } else {
+      isActive = matchTab && !btnScroll;
+    }
+    btn.classList.toggle('active', isActive);
+  });
+
+  closeMobileDrawer();
+
+  if (tabId === 'library') {
+    requestAnimationFrame(resizeDigestCanvas);
+  }
+
+  if (scrollTargetId) {
+    setTimeout(() => {
+      document.getElementById(scrollTargetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  } else {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 }
 
 /* ---------- Core Game Calculations ---------- */
@@ -351,9 +406,11 @@ function getCurrentTreeStage(totalHours) {
 
 /* ---------- Main Renderers ---------- */
 function renderAll() {
+  renderHeroDate();
   renderHud();
   renderTimer();
   renderTownTree();
+  renderKpis();
   renderBuildings();
   renderWotd();
   renderExams();
@@ -363,10 +420,23 @@ function renderAll() {
   renderDigestVault();
 }
 
+function renderHeroDate() {
+  const el = document.getElementById('heroDateLine');
+  if (!el) return;
+  const formatted = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+  el.textContent = formatted.toUpperCase();
+}
+
 function renderHud() {
   const totalHours = getEffectiveTotalSeconds() / 3600;
   document.getElementById('hudCoins').textContent = APP.state.coins.toLocaleString();
   document.getElementById('hudHours').textContent = `${totalHours.toFixed(1)}h`;
+  document.getElementById('sidebarCoinsMini').textContent = `${APP.state.coins.toLocaleString()} GOLD`;
 
   const unlocked = isGateUnlocked();
   const gateChip = document.getElementById('hudGateChip');
@@ -374,8 +444,26 @@ function renderHud() {
   const gateText = document.getElementById('hudGateText');
 
   gateChip.classList.toggle('unlocked', unlocked);
-  gateIcon.textContent = unlocked ? '🔓' : '🔒';
-  gateText.textContent = unlocked ? 'Upgrades Open' : '15m Gate Locked';
+  gateIcon.textContent = unlocked ? 'OPEN' : 'LOCK';
+  gateText.textContent = unlocked ? 'Upgrades Ready' : '15m Gate';
+}
+
+function renderKpis() {
+  const totalHours = getEffectiveTotalSeconds() / 3600;
+  const { current } = getCurrentTreeStage(totalHours);
+  const stats = APP.state.quizStats;
+  const acc = stats.answered > 0 ? Math.round((stats.correct / stats.answered) * 100) : 0;
+
+  document.getElementById('kpiCoins').textContent = APP.state.coins.toLocaleString();
+  document.getElementById('kpiHours').textContent = `${totalHours.toFixed(1)}h`;
+  document.getElementById('kpiTreeSub').textContent = `Stage ${current.stage} · ${current.name}`;
+  document.getElementById('kpiAnswered').textContent = stats.answered.toLocaleString();
+  document.getElementById('kpiAccuracySub').textContent = `${acc}% objective accuracy`;
+  document.getElementById('kpiBestStreak').textContent = String(stats.bestEndlessStreak);
+  document.getElementById('kpiRaidWins').textContent = String(APP.state.raidStats.wins);
+  document.getElementById('kpiWpmSub').textContent = `Best speed: ${APP.state.raidStats.bestWpm} WPM`;
+  document.getElementById('kpiDigests').textContent = String(getAllDigests().length);
+  document.getElementById('kpiFlashcardSub').textContent = `${getAllFlashcards().length} flashcards active`;
 }
 
 function renderTimer() {
@@ -383,16 +471,22 @@ function renderTimer() {
   const gateSecs = getGateMinSeconds();
   const coinsPerMin = APP.config.studyGate.coinsPerMinuteClockedIn;
   const isClockedIn = Boolean(APP.state.activeSessionStart);
+  const clockStr = formatHMS(activeSecs);
 
-  document.getElementById('timerDisplay').textContent = formatHMS(activeSecs);
+  document.getElementById('timerDisplay').textContent = clockStr;
+  document.getElementById('topTimerReadout').textContent = clockStr;
+
+  const topBtn = document.getElementById('btnTopTimerToggle');
+  topBtn.textContent = isClockedIn ? 'Clock Out' : 'Start Timer';
+  topBtn.className = `btn btn-xs ${isClockedIn ? 'btn-danger' : 'btn-surface'}`;
 
   const badge = document.getElementById('timerStateBadge');
-  badge.textContent = isClockedIn ? 'Clocked In' : 'Clocked Out';
-  badge.className = `pill ${isClockedIn ? 'pill-live' : 'pill-muted'}`;
+  badge.textContent = isClockedIn ? 'CLOCKED IN' : 'CLOCKED OUT';
+  badge.className = `badge ${isClockedIn ? 'badge-live' : 'badge-muted'}`;
 
   const btn = document.getElementById('btnClockToggle');
-  btn.textContent = isClockedIn ? 'Clock Out & Claim Coins' : 'Clock In to Study';
-  btn.className = `btn btn-lg ${isClockedIn ? 'btn-danger' : 'btn-primary'}`;
+  btn.textContent = isClockedIn ? 'Clock Out & Claim Gold' : 'Clock In to Study';
+  btn.className = `btn ${isClockedIn ? 'btn-danger' : 'btn-gold'}`;
 
   const unlocked = isGateUnlocked();
   const capped = unlocked ? gateSecs : Math.min(activeSecs, gateSecs);
@@ -400,18 +494,19 @@ function renderTimer() {
 
   document.getElementById('gateProgressBar').style.width = `${pct}%`;
   document.getElementById('gateProgressLabel').textContent = unlocked
-    ? '15-min Upgrade Gate: Unlocked for today!'
+    ? '15-min Upgrade Gate: Unlocked for today'
     : `15-min Upgrade Gate: ${formatMS(capped)} / ${formatMS(gateSecs)}`;
 
   const pendingCoins = Math.floor(activeSecs / 60) * coinsPerMin;
-  document.getElementById('sessionCoinsPreview').textContent = `+${pendingCoins} 🪙 pending`;
+  document.getElementById('sessionCoinsPreview').textContent = `+${pendingCoins} Gold pending`;
 }
 
 function renderTownTree() {
   const totalHours = getEffectiveTotalSeconds() / 3600;
   const { current, next } = getCurrentTreeStage(totalHours);
 
-  document.getElementById('treeStageBadge').textContent = `Stage ${current.stage} · ${current.name}`;
+  document.getElementById('treeStageBadge').textContent = `STAGE ${current.stage} · ${current.name.toUpperCase()}`;
+  document.getElementById('sidebarRankBadge').textContent = `STAGE ${current.stage} · ${current.name.toUpperCase()}`;
   document.getElementById('treeStageName').textContent = current.name;
   document.getElementById('treeHoursSummary').textContent = `${totalHours.toFixed(2)} hrs logged across all sessions`;
 
@@ -421,18 +516,22 @@ function renderTownTree() {
     visual.innerHTML = renderSpriteHtml(current.sprite, current.icon || '🌳');
   }
 
+  let pct = 100;
   if (next) {
     const span = next.minCumulativeHours - current.minCumulativeHours;
     const progress = Math.max(0, totalHours - current.minCumulativeHours);
-    const pct = Math.min(100, (progress / span) * 100);
+    pct = Math.min(100, (progress / span) * 100);
     const remaining = Math.max(0, next.minCumulativeHours - totalHours);
-    document.getElementById('treeProgressBar').style.width = `${pct}%`;
     document.getElementById('treeNextHint').textContent =
       `${remaining.toFixed(2)}h more to reach ${next.name} (${next.minCumulativeHours}h)`;
+    document.getElementById('sidebarRankSub').textContent =
+      `${remaining.toFixed(1)}h to ${next.name}`;
   } else {
-    document.getElementById('treeProgressBar').style.width = '100%';
-    document.getElementById('treeNextHint').textContent = 'Maximum stage reached — Radiant Crown!';
+    document.getElementById('treeNextHint').textContent = 'Maximum stage reached — Radiant Crown.';
+    document.getElementById('sidebarRankSub').textContent = 'Sovereign of the Codal Texts';
   }
+  document.getElementById('treeProgressBar').style.width = `${pct}%`;
+  document.getElementById('sidebarTreeBar').style.width = `${pct}%`;
 }
 
 function renderBuildings() {
@@ -451,8 +550,8 @@ function renderBuildings() {
 
     let btnLabel = 'Max Level ★';
     if (!isMax) {
-      if (!unlocked) btnLabel = `🔒 15m Gate (${nextCost} 🪙)`;
-      else btnLabel = `Upgrade Lv.${level + 1} (${nextCost} 🪙)`;
+      if (!unlocked) btnLabel = `15m Gate (${nextCost} Gold)`;
+      else btnLabel = `Upgrade Lv.${level + 1} (${nextCost} Gold)`;
     }
 
     return `
@@ -463,13 +562,13 @@ function renderBuildings() {
           </div>
           <div>
             <p class="building-name">${escapeHtml(b.name)}</p>
-            <span class="pill ${level > 0 ? 'pill-gold' : 'pill-muted'}">
-              ${level === 0 ? 'Empty Lot' : `Level ${level} / ${b.costs.length}`}
+            <span class="badge ${level > 0 ? 'badge-gold' : 'badge-muted'}">
+              ${level === 0 ? 'EMPTY LOT' : `LEVEL ${level} / ${b.costs.length}`}
             </span>
           </div>
         </div>
         <button
-          class="btn ${canUpgrade ? 'btn-gold' : 'btn-secondary'} btn-sm"
+          class="btn ${canUpgrade ? 'btn-gold' : 'btn-surface'} btn-xs"
           data-upgrade-id="${escapeHtml(b.id)}"
           ${canUpgrade ? '' : 'disabled'}
         >
@@ -480,7 +579,7 @@ function renderBuildings() {
   }).join('');
 
   const maxTotal = APP.config.buildings.reduce((sum, b) => sum + b.costs.length, 0);
-  document.getElementById('villageLevelSummary').textContent = `Total Tier: ${totalTiers} / ${maxTotal}`;
+  document.getElementById('villageLevelSummary').textContent = `TIER ${totalTiers} / ${maxTotal}`;
 
   grid.querySelectorAll('[data-upgrade-id]').forEach((btn) => {
     btn.addEventListener('click', () => upgradeBuilding(btn.dataset.upgradeId));
@@ -502,7 +601,7 @@ function renderWotd() {
   const reward = APP.config.rewards.wordOfTheDayDaily;
   const btn = document.getElementById('btnClaimWotd');
   btn.disabled = claimed;
-  btn.textContent = claimed ? 'Claimed Today ✓' : `Claim Daily +${reward} 🪙`;
+  btn.textContent = claimed ? 'Claimed Today ✓' : `Claim Daily +${reward} Gold`;
 }
 
 function renderExams() {
@@ -525,7 +624,7 @@ function renderExams() {
   list.innerHTML = combined.map((ex) => {
     const target = new Date(`${ex.date}T00:00:00`);
     const diffDays = Math.ceil((target - today) / 86400000);
-    const countdown = diffDays > 0 ? `${diffDays}d left` : diffDays === 0 ? 'Today!' : `${Math.abs(diffDays)}d ago`;
+    const countdown = diffDays > 0 ? `${diffDays}d left` : diffDays === 0 ? 'Today' : `${Math.abs(diffDays)}d ago`;
 
     return `
       <li class="exam-item">
@@ -535,7 +634,7 @@ function renderExams() {
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           <span class="exam-countdown">${countdown}</span>
-          ${ex.isDefault ? '' : `<button class="btn btn-ghost btn-sm" data-del-exam="${escapeHtml(ex.id)}" title="Remove exam">✕</button>`}
+          ${ex.isDefault ? '' : `<button class="btn btn-ghost btn-xs" data-del-exam="${escapeHtml(ex.id)}" title="Remove exam">✕</button>`}
         </div>
       </li>
     `;
@@ -546,9 +645,88 @@ function renderExams() {
       APP.state.customExams = APP.state.customExams.filter((e) => e.id !== btn.dataset.delExam);
       await saveState();
       renderExams();
-      showToast('Exam removed.');
+      showToast('Deadline removed.');
     });
   });
+}
+
+/* ---------- Global Quick Search ---------- */
+function handleGlobalSearch(query) {
+  const dropdown = document.getElementById('globalSearchResults');
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) {
+    dropdown.classList.add('hidden');
+    dropdown.innerHTML = '';
+    return;
+  }
+
+  const hits = [];
+
+  for (const d of getAllDigests()) {
+    const hay = `${d.title} ${d.grNumber || ''} ${d.doctrine || ''} ${d.facts || ''}`.toLowerCase();
+    if (hay.includes(q)) {
+      hits.push({ kind: 'DIGEST', title: d.title, sub: d.grNumber || d.subjectId, action: () => {
+        APP.library.activeDigestId = d.id;
+        navigateTo('library');
+        renderDigestVault();
+      }});
+    }
+  }
+
+  for (const item of getAllQuestions()) {
+    const hay = `${item.prompt} ${item.topic || ''} ${item.reference || ''}`.toLowerCase();
+    if (hay.includes(q)) {
+      hits.push({ kind: item.type.toUpperCase(), title: item.topic || item.prompt.slice(0, 50), sub: item.prompt.slice(0, 65), action: () => {
+        navigateTo('academy', 'quiz');
+        document.getElementById('quizSubjectFilter').value = item.subjectId || 'ALL';
+        document.getElementById('quizTypeFilter').value = item.type || 'ALL';
+        updateQuizAvailableCount();
+      }});
+    }
+  }
+
+  for (const fc of getAllFlashcards()) {
+    const hay = `${fc.front} ${fc.back} ${fc.citation || ''}`.toLowerCase();
+    if (hay.includes(q)) {
+      hits.push({ kind: 'FLASHCARD', title: fc.front.slice(0, 60), sub: fc.citation || fc.subjectId, action: () => {
+        navigateTo('academy', 'flashcards');
+        document.getElementById('fcSubjectFilter').value = 'ALL';
+        loadFlashcardDeck(false);
+        const idx = APP.fc.cards.findIndex((c) => c.id === fc.id);
+        if (idx >= 0) {
+          APP.fc.index = idx;
+          APP.fc.flipped = false;
+          renderFlashcard();
+        }
+      }});
+    }
+  }
+
+  if (!hits.length) {
+    dropdown.innerHTML = '<div class="search-result-item"><span class="small muted">No matching digests, questions, or flashcards.</span></div>';
+  } else {
+    const top = hits.slice(0, 8);
+    dropdown.innerHTML = top.map((h, i) => `
+      <button type="button" class="search-result-item" data-search-idx="${i}">
+        <div>
+          <strong style="display:block; font-size:0.83rem;">${escapeHtml(h.title)}</strong>
+          <span class="small muted">${escapeHtml(h.sub)}</span>
+        </div>
+        <span class="badge badge-gold">${escapeHtml(h.kind)}</span>
+      </button>
+    `).join('');
+
+    dropdown.querySelectorAll('[data-search-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hit = top[Number(btn.dataset.searchIdx)];
+        dropdown.classList.add('hidden');
+        document.getElementById('globalSearchInput').value = '';
+        if (hit) hit.action();
+      });
+    });
+  }
+
+  dropdown.classList.remove('hidden');
 }
 
 /* ---------- Academy Overview & Weights ---------- */
@@ -559,7 +737,7 @@ function renderAcademyOverview() {
 
   document.getElementById('academyStatsBadge').textContent =
     `${stats.answered} Answered · Best Streak: ${stats.bestEndlessStreak}`;
-  document.getElementById('endlessBestPill').textContent = `🏆 Best: ${stats.bestEndlessStreak}`;
+  document.getElementById('endlessBestPill').textContent = `Best: ${stats.bestEndlessStreak}`;
 
   const minCards = APP.config.rewards.flashcardDeckMinCards || 10;
   document.getElementById('fcDeckProgressPill').textContent =
@@ -573,10 +751,10 @@ function renderAcademyOverview() {
   const barCount = qs.filter((q) => q.type === 'bar_essay').length;
 
   document.getElementById('academyDataSummary').innerHTML = `
-    <div class="summary-box"><strong>${mcqCount}</strong><span class="small muted">MCQ Items</span></div>
-    <div class="summary-box"><strong>${idCount}</strong><span class="small muted">Identification Items</span></div>
-    <div class="summary-box"><strong>${barCount}</strong><span class="small muted">ALAC Bar Essays</span></div>
-    <div class="summary-box"><strong>${fcs.length}</strong><span class="small muted">Total Flashcards</span></div>
+    <div class="kpi-card"><div class="kpi-label">MCQ ITEMS</div><div class="kpi-value">${mcqCount}</div></div>
+    <div class="kpi-card"><div class="kpi-label">IDENTIFICATION</div><div class="kpi-value">${idCount}</div></div>
+    <div class="kpi-card"><div class="kpi-label">ALAC ESSAYS</div><div class="kpi-value">${barCount}</div></div>
+    <div class="kpi-card"><div class="kpi-label">FLASHCARDS</div><div class="kpi-value">${fcs.length}</div></div>
   `;
 
   document.getElementById('subjectsWeightList').innerHTML = APP.subjects.subjects.map((s) => `
@@ -615,7 +793,7 @@ function stopQuizTimer() {
 function startQuizSession() {
   const pool = shuffleArray(getFilteredQuizPool());
   if (!pool.length) {
-    showToast('No questions match that filter. Add custom items in Manage Bank!');
+    showToast('No questions match that filter. Add custom items in Private Vault.');
     return;
   }
 
@@ -643,13 +821,13 @@ function startQuizSession() {
   const timerPill = document.getElementById('quizTimerPill');
   if (timerMins > 0) {
     timerPill.classList.remove('hidden');
-    timerPill.textContent = `⏱ ${formatHMS(APP.quiz.timerSecondsLeft)}`;
+    timerPill.textContent = formatHMS(APP.quiz.timerSecondsLeft);
     APP.quiz.timerInterval = setInterval(() => {
       APP.quiz.timerSecondsLeft -= 1;
-      timerPill.textContent = `⏱ ${formatHMS(APP.quiz.timerSecondsLeft)}`;
+      timerPill.textContent = formatHMS(APP.quiz.timerSecondsLeft);
       if (APP.quiz.timerSecondsLeft <= 0) {
         stopQuizTimer();
-        showToast('Time is up! Finishing exam session.');
+        showToast('Time is up! Finishing examination.');
         finishQuizSession();
       }
     }, 1000);
@@ -661,13 +839,13 @@ function startQuizSession() {
 }
 
 function renderQuestionBadges(q) {
-  const typeLabels = { mcq: 'MCQ', identification: 'Identification', bar_essay: 'Bar Essay (ALAC)' };
+  const typeLabels = { mcq: 'MCQ', identification: 'IDENTIFICATION', bar_essay: 'BAR ESSAY (ALAC)' };
   const color = getSubjectColor(q.subjectId);
   return `
-    <span class="pill" style="border-color:${escapeHtml(color)};">${escapeHtml(q.subjectId)}</span>
-    <span class="pill pill-gold">${escapeHtml(typeLabels[q.type] || q.type)}</span>
-    <span class="pill pill-muted">${escapeHtml(q.topic || 'General')}</span>
-    <span class="pill pill-muted">${escapeHtml((q.difficulty || 'medium').toUpperCase())}</span>
+    <span class="badge" style="border-color:${escapeHtml(color)};">${escapeHtml(q.subjectId)}</span>
+    <span class="badge badge-gold">${escapeHtml(typeLabels[q.type] || q.type)}</span>
+    <span class="badge badge-muted">${escapeHtml(q.topic || 'General')}</span>
+    <span class="badge badge-muted">${escapeHtml((q.difficulty || 'medium').toUpperCase())}</span>
   `;
 }
 
@@ -677,7 +855,7 @@ function renderQuizQuestion() {
 
   const total = APP.quiz.items.length;
   document.getElementById('quizProgressLabel').textContent = `Question ${APP.quiz.index + 1} of ${total}`;
-  document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} 🪙`;
+  document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} Gold`;
   document.getElementById('quizProgressBar').style.width = `${(APP.quiz.index / total) * 100}%`;
 
   document.getElementById('quizMetaRow').innerHTML = renderQuestionBadges(q);
@@ -697,7 +875,7 @@ function renderQuizQuestion() {
     mode: 'quiz',
     onComplete: () => {
       const isLast = APP.quiz.index >= APP.quiz.items.length - 1;
-      actions.innerHTML = `<button id="btnQuizNext" class="btn btn-primary">${isLast ? 'Finish & View Summary' : 'Next Question →'}</button>`;
+      actions.innerHTML = `<button id="btnQuizNext" class="btn btn-gold">${isLast ? 'Finish & View Summary' : 'Next Question →'}</button>`;
       document.getElementById('btnQuizNext').addEventListener('click', () => {
         if (isLast) finishQuizSession();
         else {
@@ -717,15 +895,14 @@ function finishQuizSession() {
 
   const total = APP.quiz.items.length;
   document.getElementById('quizSummaryStats').innerHTML = `
-    <div class="summary-box"><strong>${total}</strong><span class="small muted">Questions Completed</span></div>
-    <div class="summary-box"><strong>${APP.quiz.correctCount}</strong><span class="small muted">MCQ / ID Correct</span></div>
-    <div class="summary-box"><strong>${APP.quiz.essaysDone}</strong><span class="small muted">ALAC Essays Checked</span></div>
-    <div class="summary-box"><strong>+${APP.quiz.sessionCoins} 🪙</strong><span class="small muted">Coins Earned</span></div>
+    <div class="kpi-card"><div class="kpi-label">COMPLETED</div><div class="kpi-value">${total}</div></div>
+    <div class="kpi-card"><div class="kpi-label">MCQ / ID CORRECT</div><div class="kpi-value">${APP.quiz.correctCount}</div></div>
+    <div class="kpi-card"><div class="kpi-label">ALAC ESSAYS</div><div class="kpi-value">${APP.quiz.essaysDone}</div></div>
+    <div class="kpi-card"><div class="kpi-label">GOLD EARNED</div><div class="kpi-value">+${APP.quiz.sessionCoins}</div></div>
   `;
   renderAll();
 }
 
-/* Shared Question Input Renderer for Quiz Runner & Endless Mode (supports MCQ, ID, and ALAC Essay in both) */
 function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
   container.innerHTML = '';
 
@@ -767,7 +944,7 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
     container.innerHTML = `
       <div class="id-input-row">
         <input type="text" class="id-answer-input" placeholder="Type your legal term or rule and press Enter…" autocomplete="off" />
-        <button type="button" class="btn btn-primary id-submit-btn">Check Answer</button>
+        <button type="button" class="btn btn-gold id-submit-btn">Check Answer</button>
       </div>
     `;
     const input = container.querySelector('.id-answer-input');
@@ -793,7 +970,7 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
       const expectedDisplay = (q.acceptedAnswers || []).join(' / ');
       const overrideBtnHtml = isCorrect
         ? ''
-        : `<div class="btn-row"><button type="button" class="btn btn-secondary btn-sm id-override-btn">My substance matched — Mark Correct</button></div>`;
+        : `<div class="btn-row"><button type="button" class="btn btn-surface btn-xs id-override-btn">My substance matched — Mark Correct</button></div>`;
 
       await awardQuestionResult({
         q,
@@ -812,7 +989,7 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
           if (mode === 'quiz') {
             APP.quiz.sessionCoins += rewardDiff;
             APP.quiz.correctCount += 1;
-            document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} 🪙`;
+            document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} Gold`;
           } else {
             APP.endless.sessionCoins += rewardDiff;
             APP.endless.streak += 1;
@@ -823,11 +1000,12 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
           }
           await saveState();
           renderHud();
+          renderKpis();
           renderBuildings();
           overrideBtn.disabled = true;
-          overrideBtn.textContent = `Marked Correct (+${rewardDiff} 🪙)`;
+          overrideBtn.textContent = `Marked Correct (+${rewardDiff} Gold)`;
           feedbackEl.className = 'feedback-box correct';
-          showToast(`Substantial match credited (+${rewardDiff} 🪙)!`);
+          showToast(`Substantial match credited (+${rewardDiff} Gold).`);
         });
       }
 
@@ -848,12 +1026,12 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
   if (q.type === 'bar_essay') {
     container.innerHTML = `
       <div class="essay-toolbar">
-        <button type="button" class="btn btn-secondary btn-sm essay-alac-btn">+ Insert ALAC Template</button>
+        <button type="button" class="btn btn-surface btn-xs essay-alac-btn">+ Insert ALAC Template</button>
         <span class="small muted essay-wc">0 words</span>
       </div>
       <textarea class="essay-textarea" placeholder="Draft your answer using ALAC (Answer, Legal Basis, Application, Conclusion)…"></textarea>
       <div class="btn-row">
-        <button type="button" class="btn btn-primary essay-reveal-btn">Submit &amp; Reveal Doctrine</button>
+        <button type="button" class="btn btn-gold essay-reveal-btn">Submit &amp; Reveal Doctrine</button>
       </div>
     `;
     const textarea = container.querySelector('.essay-textarea');
@@ -895,14 +1073,14 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
         <p>${escapeHtml(q.suggestedDoctrine || 'No model doctrine saved.')}</p>
         <p class="small citation">${escapeHtml(q.reference || '')}</p>
         <hr style="border-color:var(--border); margin:12px 0;" />
-        <p class="small"><strong>ALAC Self-Check Rubric</strong> (Base ${baseCoins} 🪙 + up to +25 🪙 bonus):</p>
+        <p class="small"><strong>ALAC Self-Check Rubric</strong> (Base ${baseCoins} Gold + up to +25 bonus):</p>
         <div class="rubric-grid">
-          <label class="rubric-item"><input type="checkbox" class="alac-check" value="6" /> Clear categorical Answer (+6 🪙)</label>
-          <label class="rubric-item"><input type="checkbox" class="alac-check" value="7" /> Accurate Legal Basis (+7 🪙)</label>
-          <label class="rubric-item"><input type="checkbox" class="alac-check" value="6" /> Applied Rule to Facts (+6 🪙)</label>
-          <label class="rubric-item"><input type="checkbox" class="alac-check" value="6" /> Crisp Conclusion (+6 🪙)</label>
+          <label class="rubric-item"><input type="checkbox" class="alac-check" value="6" /> Clear categorical Answer (+6)</label>
+          <label class="rubric-item"><input type="checkbox" class="alac-check" value="7" /> Accurate Legal Basis (+7)</label>
+          <label class="rubric-item"><input type="checkbox" class="alac-check" value="6" /> Applied Rule to Facts (+6)</label>
+          <label class="rubric-item"><input type="checkbox" class="alac-check" value="6" /> Crisp Conclusion (+6)</label>
         </div>
-        <button type="button" class="btn btn-gold essay-claim-btn">Claim +${baseCoins} 🪙</button>
+        <button type="button" class="btn btn-gold essay-claim-btn">Claim +${baseCoins} Gold</button>
       `;
 
       const claimBtn = feedbackEl.querySelector('.essay-claim-btn');
@@ -918,7 +1096,7 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
 
       checks.forEach((c) => {
         c.addEventListener('change', () => {
-          claimBtn.textContent = `Claim +${calcTotal()} 🪙`;
+          claimBtn.textContent = `Claim +${calcTotal()} Gold`;
         });
       });
 
@@ -939,7 +1117,7 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
         if (mode === 'quiz') {
           APP.quiz.sessionCoins += earned;
           APP.quiz.essaysDone += 1;
-          document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} 🪙`;
+          document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} Gold`;
         } else {
           APP.endless.streak += 1;
           if (APP.endless.streak > APP.state.quizStats.bestEndlessStreak) {
@@ -949,20 +1127,21 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
           const bonus = APP.config.rewards.endlessStreakBonus || 5;
           if (APP.endless.streak % interval === 0) {
             earned += bonus;
-            streakNote = ` 🔥 ${APP.endless.streak}-Streak (+${bonus} 🪙)!`;
+            streakNote = ` · ${APP.endless.streak}-Streak (+${bonus} Gold)`;
           }
           APP.endless.sessionCoins += earned;
           updateEndlessHud();
         }
 
         APP.state.coins += earned;
-        claimBtn.textContent = `Claimed +${earned} 🪙 ✓`;
+        claimBtn.textContent = `Claimed +${earned} Gold ✓`;
 
         await saveState();
         renderHud();
+        renderKpis();
         renderBuildings();
         renderAcademyOverview();
-        showToast(`Bar Essay completed! +${earned} 🪙${streakNote}`);
+        showToast(`Bar Essay completed! +${earned} Gold${streakNote}`);
         onComplete();
       });
     });
@@ -986,7 +1165,7 @@ async function awardQuestionResult({ q, isCorrect, mode, feedbackEl, extraHtml }
   if (mode === 'quiz') {
     if (isCorrect) APP.quiz.correctCount += 1;
     APP.quiz.sessionCoins += earned;
-    document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} 🪙`;
+    document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} Gold`;
   } else if (mode === 'endless') {
     if (isCorrect) {
       APP.endless.streak += 1;
@@ -997,7 +1176,7 @@ async function awardQuestionResult({ q, isCorrect, mode, feedbackEl, extraHtml }
       const bonus = rewards.endlessStreakBonus || 5;
       if (APP.endless.streak % interval === 0) {
         earned += bonus;
-        streakNote = ` 🔥 ${APP.endless.streak}-Streak Bonus (+${bonus} 🪙)!`;
+        streakNote = ` · ${APP.endless.streak}-Streak Bonus (+${bonus} Gold)`;
       }
     } else {
       APP.endless.streak = 0;
@@ -1009,19 +1188,20 @@ async function awardQuestionResult({ q, isCorrect, mode, feedbackEl, extraHtml }
   APP.state.coins += earned;
   await saveState();
   renderHud();
+  renderKpis();
   renderBuildings();
   renderAcademyOverview();
 
   feedbackEl.className = `feedback-box ${isCorrect ? 'correct' : 'wrong'}`;
   feedbackEl.innerHTML = `
-    <strong>${isCorrect ? `Correct! +${earned} 🪙` : `Not quite (+${earned} 🪙 participation)`}${escapeHtml(streakNote)}</strong>
+    <strong>${isCorrect ? `Correct · +${earned} Gold` : `Not quite · +${earned} Gold participation`}${escapeHtml(streakNote)}</strong>
     ${q.type === 'mcq' && !isCorrect ? `<p class="small"><strong>Correct Answer:</strong> ${escapeHtml(q.correctAnswer)}</p>` : ''}
     ${extraHtml}
     ${q.reference ? `<p class="small citation">${escapeHtml(q.reference)}</p>` : ''}
   `;
 }
 
-/* ---------- Endless Mode (Supports Subject + Exam Type) ---------- */
+/* ---------- Endless Mode ---------- */
 function getEndlessPool() {
   const subj = document.getElementById('endlessSubjectFilter').value;
   const type = document.getElementById('endlessTypeFilter').value;
@@ -1050,16 +1230,16 @@ function updateEndlessHud() {
   const interval = APP.config.rewards.endlessStreakInterval || 5;
   const bonus = APP.config.rewards.endlessStreakBonus || 5;
   const remaining = interval - (APP.endless.streak % interval);
-  document.getElementById('endlessStreakPill').textContent = `🔥 Streak: ${APP.endless.streak}`;
-  document.getElementById('endlessBestPill').textContent = `🏆 Best: ${APP.state.quizStats.bestEndlessStreak}`;
+  document.getElementById('endlessStreakPill').textContent = `Streak: ${APP.endless.streak}`;
+  document.getElementById('endlessBestPill').textContent = `Best: ${APP.state.quizStats.bestEndlessStreak}`;
   document.getElementById('endlessNextBonusHint').textContent =
-    `${remaining} more for +${bonus} 🪙 bonus`;
+    `${remaining} more for +${bonus} bonus`;
 }
 
 function startEndlessMode() {
   const pool = getEndlessPool();
   if (!pool.length) {
-    showToast('No questions match that subject and exam type yet. Add some in Manage Bank!');
+    showToast('No questions match that subject and exam type yet.');
     return;
   }
   APP.endless = {
@@ -1110,7 +1290,7 @@ function stopEndlessMode() {
   document.getElementById('btnStartEndless').classList.remove('hidden');
   document.getElementById('btnStopEndless').classList.add('hidden');
   updateEndlessAvailableCount();
-  showToast(`Endless run ended! Earned +${earned} 🪙.`);
+  showToast(`Endless run ended. Earned +${earned} Gold.`);
 }
 
 /* ---------- Flashcards ---------- */
@@ -1138,7 +1318,7 @@ function renderFlashcard() {
     box.classList.remove('flipped');
     faceBadge.textContent = 'EMPTY';
     subjBadge.textContent = '—';
-    textEl.textContent = 'No flashcards in this subject yet. Add one in Manage Bank!';
+    textEl.textContent = 'No flashcards in this subject yet. Add one in Private Vault.';
     citEl.classList.add('hidden');
     ratingRow.classList.add('hidden');
     flipBtn.disabled = true;
@@ -1151,7 +1331,7 @@ function renderFlashcard() {
 
   document.getElementById('fcCardCounter').textContent = `Card ${(index % cards.length) + 1} / ${cards.length}`;
   box.classList.toggle('flipped', flipped);
-  faceBadge.textContent = flipped ? 'BACK · ANSWER' : 'FRONT · PROMPT';
+  faceBadge.textContent = flipped ? 'BACK · DOCTRINE' : 'FRONT · PROMPT';
   subjBadge.textContent = `${card.subjectId} · ${mastery.toUpperCase()}`;
   textEl.textContent = flipped ? card.back : card.front;
 
@@ -1162,7 +1342,7 @@ function renderFlashcard() {
     citEl.classList.add('hidden');
   }
 
-  hintEl.textContent = flipped ? 'Rate your recall below to log progress' : 'Tap card or press Flip to reveal answer';
+  hintEl.textContent = flipped ? 'Rate your recall below to log progress' : 'Tap card or press Flip to reveal doctrine';
   ratingRow.classList.toggle('hidden', !flipped);
 }
 
@@ -1177,7 +1357,7 @@ async function rateFlashcard(level) {
 
   if (APP.state.flashcardReviewedCounter % minCards === 0) {
     APP.state.coins += reward;
-    showToast(`10 flashcards reviewed! +${reward} 🪙 earned!`);
+    showToast(`10 flashcards reviewed! +${reward} Gold earned.`);
   }
 
   if (level === 'learning' && APP.fc.cards.length > 2) {
@@ -1190,6 +1370,7 @@ async function rateFlashcard(level) {
 
   await saveState();
   renderHud();
+  renderKpis();
   renderBuildings();
   renderAcademyOverview();
   renderFlashcard();
@@ -1207,7 +1388,7 @@ function renderCustomBankLists() {
           <strong>[${escapeHtml(q.subjectId)} · ${escapeHtml(q.type.toUpperCase())}] ${escapeHtml(q.topic)}</strong>
           <span class="small muted">${escapeHtml(q.prompt.slice(0, 90))}${q.prompt.length > 90 ? '…' : ''}</span>
         </div>
-        <button class="btn btn-ghost btn-sm" data-del-cq="${escapeHtml(q.id)}" title="Delete">✕</button>
+        <button class="btn btn-ghost btn-xs" data-del-cq="${escapeHtml(q.id)}" title="Delete">✕</button>
       </li>
     `).join('');
 
@@ -1217,6 +1398,7 @@ function renderCustomBankLists() {
         await saveState();
         renderAcademyOverview();
         renderCustomBankLists();
+        renderKpis();
         showToast('Custom question deleted.');
       });
     });
@@ -1232,7 +1414,7 @@ function renderCustomBankLists() {
           <strong>[${escapeHtml(c.subjectId)}] ${escapeHtml(c.front.slice(0, 80))}${c.front.length > 80 ? '…' : ''}</strong>
           <span class="small muted">${escapeHtml(c.citation || 'No citation')}</span>
         </div>
-        <button class="btn btn-ghost btn-sm" data-del-cfc="${escapeHtml(c.id)}" title="Delete">✕</button>
+        <button class="btn btn-ghost btn-xs" data-del-cfc="${escapeHtml(c.id)}" title="Delete">✕</button>
       </li>
     `).join('');
 
@@ -1242,6 +1424,7 @@ function renderCustomBankLists() {
         await saveState();
         renderAcademyOverview();
         renderCustomBankLists();
+        renderKpis();
         loadFlashcardDeck(false);
         showToast('Custom flashcard deleted.');
       });
@@ -1249,7 +1432,7 @@ function renderCustomBankLists() {
   }
 }
 
-/* ---------- Phase 5A: Barracks — Knight Typing Raids ---------- */
+/* ---------- Barracks — Knight Typing Raids ---------- */
 function renderBarracksOverview() {
   const rs = APP.state.raidStats;
   document.getElementById('raidStatsBadge').textContent =
@@ -1260,7 +1443,7 @@ function renderBarracksOverview() {
   document.getElementById('raidWordsPreview').innerHTML = allPhrases.map((p) => `
     <span class="word-chip">
       ${escapeHtml(p.text)} <span class="muted">(${escapeHtml(p.subjectId)} · ${escapeHtml(p.difficulty)})</span>
-      ${p.isCustom ? `<button class="btn btn-ghost btn-sm" style="padding:1px 5px; margin-left:4px;" data-del-rw="${escapeHtml(p.id)}" title="Delete">✕</button>` : ''}
+      ${p.isCustom ? `<button class="btn btn-ghost btn-xs" style="padding:1px 5px; margin-left:4px;" data-del-rw="${escapeHtml(p.id)}" title="Delete">✕</button>` : ''}
     </span>
   `).join('');
 
@@ -1284,7 +1467,7 @@ function stopRaidLoop() {
 function setCombatSprites(knightPose, enemyPose) {
   const tier = APP.raid.tier;
   if (!tier) return;
-  document.getElementById('knightSpriteSlot').innerHTML = renderSpriteHtml(`knight_${knightPose}.png`, '🤺');
+  document.getElementById('knightSpriteSlot').innerHTML = renderSpriteHtml(`knight_${knightPose}.png`, '⚔');
   document.getElementById('enemySpriteSlot').innerHTML = renderSpriteHtml(`${tier.enemyPrefix}_${enemyPose}.png`, tier.enemyEmoji);
 }
 
@@ -1300,7 +1483,6 @@ function startRaid(tierId) {
     return matchSubj && matchDiff;
   });
 
-  // Fallback gracefully so raids always have plenty of phrases
   if (pool.length < 3) {
     pool = all.filter((p) => subjFilter === 'ALL' || p.subjectId === subjFilter);
   }
@@ -1332,8 +1514,8 @@ function startRaid(tierId) {
   document.getElementById('raidArenaCard').classList.remove('hidden');
   document.getElementById('raidResultBox').classList.add('hidden');
   document.getElementById('raidTierBadge').textContent = `${tier.label} · ${tier.enemyName}`;
-  document.getElementById('enemyNameLabel').textContent = tier.enemyName;
-  document.getElementById('raidBattleBanner').textContent = 'Type the legal phrase to strike!';
+  document.getElementById('enemyNameLabel').textContent = tier.enemyName.toUpperCase();
+  document.getElementById('raidBattleBanner').textContent = 'Type the legal phrase to strike.';
 
   const input = document.getElementById('raidTypingInput');
   input.disabled = false;
@@ -1371,11 +1553,11 @@ function loadNextRaidPhrase() {
 
   const p = APP.raid.currentPhrase;
   document.getElementById('raidPhraseMeta').textContent =
-    `${p.subjectId} · ${(p.difficulty || 'medium').toUpperCase()} · ${p.baseDamage || 15} Base DMG`;
+    `${p.subjectId} · ${(p.difficulty || 'medium').toUpperCase()} · ${p.baseDamage || 15} BASE DMG`;
   document.getElementById('raidPhraseDamageHint').textContent =
     p.critBonusCoins > 0 || p.difficulty === 'hard' || p.difficulty === 'boss'
-      ? `Clean type = CRITICAL (+${p.critBonusCoins || 2} 🪙)!`
-      : 'Type cleanly to build combo damage!';
+      ? `Clean type = CRITICAL (+${p.critBonusCoins || 2} Gold)`
+      : 'Type cleanly to build combo damage';
 
   const input = document.getElementById('raidTypingInput');
   input.value = '';
@@ -1421,7 +1603,7 @@ function updateRaidHud() {
   document.getElementById('knightHpText').textContent = `${Math.max(0, APP.raid.knightHp)} / ${APP.raid.knightMaxHp} HP`;
   document.getElementById('enemyHpText').textContent = `${Math.max(0, APP.raid.enemyHp)} / ${APP.raid.enemyMaxHp} HP`;
   document.getElementById('raidComboPill').textContent = `Combo x${APP.raid.combo}`;
-  document.getElementById('raidCritPill').textContent = `Crits: +${APP.raid.critCoinsEarned} 🪙`;
+  document.getElementById('raidCritPill').textContent = `Crits: +${APP.raid.critCoinsEarned} Gold`;
   updateRaidWpmOnly();
 }
 
@@ -1430,7 +1612,6 @@ function handleRaidTyping(e) {
   const typed = e.target.value;
   const target = APP.raid.currentPhrase.text;
 
-  // Score newly typed character
   if (typed.length > APP.raid.prevInputLen) {
     const idx = typed.length - 1;
     APP.raid.totalTypedChars += 1;
@@ -1446,7 +1627,6 @@ function handleRaidTyping(e) {
   renderRaidPhraseDisplay(typed);
   updateRaidHud();
 
-  // Check exact phrase match (case-insensitive)
   if (typed.length === target.length && typed.toLowerCase() === target.toLowerCase()) {
     triggerKnightStrike();
   }
@@ -1465,17 +1645,16 @@ function triggerKnightStrike() {
     const critCoins = p.critBonusCoins || APP.config.rewards.raidCritPhraseBonus || 2;
     dmg = Math.round(dmg * 1.25);
     APP.raid.critCoinsEarned += critCoins;
-    document.getElementById('raidBattleBanner').textContent = `⚡ CRITICAL SLASH! -${dmg} HP (+${critCoins} 🪙)`;
+    document.getElementById('raidBattleBanner').textContent = `CRITICAL SLASH · -${dmg} HP (+${critCoins} Gold)`;
     const vfx = document.getElementById('raidSlashVfx');
     vfx.classList.remove('hidden');
     setTimeout(() => vfx.classList.add('hidden'), 360);
   } else {
-    document.getElementById('raidBattleBanner').textContent = `⚔️ Knight strikes for -${dmg} HP!`;
+    document.getElementById('raidBattleBanner').textContent = `Knight strikes for -${dmg} HP`;
   }
 
   APP.raid.enemyHp = Math.max(0, APP.raid.enemyHp - dmg);
   APP.raid.damageDealt += dmg;
-  // Slightly stagger enemy attack gauge on clean hit
   APP.raid.chargeElapsedMs = Math.max(0, APP.raid.chargeElapsedMs - 2200);
 
   const kSlot = document.getElementById('knightSpriteSlot');
@@ -1505,7 +1684,7 @@ function triggerEnemyAttack() {
   APP.raid.knightHp = Math.max(0, APP.raid.knightHp - dmg);
   APP.raid.combo = 0;
 
-  document.getElementById('raidBattleBanner').textContent = `💥 ${APP.raid.tier.enemyName} counter-attacks for -${dmg} HP!`;
+  document.getElementById('raidBattleBanner').textContent = `${APP.raid.tier.enemyName} counter-attacks for -${dmg} HP`;
 
   const kSlot = document.getElementById('knightSpriteSlot');
   const eSlot = document.getElementById('enemySpriteSlot');
@@ -1543,27 +1722,28 @@ async function finishRaid(victory) {
     if (tier.id === 'boss') APP.state.raidStats.bossesDefeated += 1;
     if (finalWpm > APP.state.raidStats.bestWpm) APP.state.raidStats.bestWpm = finalWpm;
     setCombatSprites('victory', 'defeat');
-    document.getElementById('raidBattleBanner').textContent = `🏆 Victory! ${tier.enemyName} defeated!`;
+    document.getElementById('raidBattleBanner').textContent = `VICTORY · ${tier.enemyName} defeated.`;
   } else {
     totalCoins = APP.raid.damageDealt > 0 ? 5 + APP.raid.critCoinsEarned : 0;
     APP.state.coins += totalCoins;
     setCombatSprites('defeat', 'idle');
-    document.getElementById('raidBattleBanner').textContent = `💀 Defeated by ${tier.enemyName}. Regroup & strike again!`;
+    document.getElementById('raidBattleBanner').textContent = `DEFEATED BY ${tier.enemyName.toUpperCase()}. Regroup & strike again.`;
   }
 
   await saveState();
   renderHud();
+  renderKpis();
   renderBuildings();
   renderBarracksOverview();
 
   const resBox = document.getElementById('raidResultBox');
   resBox.className = `feedback-box ${victory ? 'correct' : 'wrong'}`;
   resBox.innerHTML = `
-    <strong>${victory ? `Victory! Earned +${totalCoins} 🪙 (${baseReward} base + ${APP.raid.critCoinsEarned} crit)` : `Raid Failed${totalCoins > 0 ? ` (+${totalCoins} 🪙 training reward)` : ''}`}</strong>
+    <strong>${victory ? `Victory · Earned +${totalCoins} Gold (${baseReward} base + ${APP.raid.critCoinsEarned} crit)` : `Raid Failed${totalCoins > 0 ? ` (+${totalCoins} Gold training reward)` : ''}`}</strong>
     <p class="small muted">Speed: ${finalWpm} WPM · Damage Dealt: ${APP.raid.damageDealt} HP</p>
     <div class="btn-row">
-      <button type="button" class="btn btn-primary btn-sm" id="btnRetryRaid">Fight Again</button>
-      <button type="button" class="btn btn-secondary btn-sm" id="btnBackToBarracks">Back to Barracks</button>
+      <button type="button" class="btn btn-gold btn-sm" id="btnRetryRaid">Fight Again</button>
+      <button type="button" class="btn btn-surface btn-sm" id="btnBackToBarracks">Back to Barracks</button>
     </div>
   `;
 
@@ -1578,7 +1758,7 @@ function exitRaidArena() {
   document.getElementById('raidSetupCard').classList.remove('hidden');
 }
 
-/* ---------- Phase 5B: Library — Case Digests & Apple Pencil Pro Canvas ---------- */
+/* ---------- Library — Case Digests, Apple Pencil Pro & Straight-Line Ruler ---------- */
 function renderDigestVault() {
   const search = (document.getElementById('digestSearchInput')?.value || '').trim().toLowerCase();
   const subj = document.getElementById('digestSubjectFilter')?.value || 'ALL';
@@ -1604,13 +1784,13 @@ function renderDigestVault() {
       return `
         <li class="vault-item ${active ? 'active' : ''}" data-open-digest="${escapeHtml(d.id)}">
           <div>
-            <strong>${escapeHtml(d.title)}</strong>
+            <strong style="font-size:0.86rem;">${escapeHtml(d.title)}</strong>
             <div class="small muted">
               ${escapeHtml(d.subjectId || 'NOTE')}${d.grNumber ? ` · ${escapeHtml(d.grNumber)}` : ''}
-              ${strokeCount > 0 ? ` · 🖍️ ${strokeCount}` : ''}
+              ${strokeCount > 0 ? ` · ${strokeCount} marks` : ''}
             </div>
           </div>
-          ${d.isCustom ? `<button class="btn btn-ghost btn-sm" data-del-digest="${escapeHtml(d.id)}" title="Delete">✕</button>` : ''}
+          ${d.isCustom ? `<button class="btn btn-ghost btn-xs" data-del-digest="${escapeHtml(d.id)}" title="Delete">✕</button>` : ''}
         </li>
       `;
     }).join('');
@@ -1634,6 +1814,7 @@ function renderDigestVault() {
         await saveState();
         renderDigestVault();
         renderActiveDigest();
+        renderKpis();
         showToast('Digest deleted.');
       });
     });
@@ -1726,6 +1907,21 @@ function redrawDigestCanvas() {
     ctx.stroke();
     ctx.restore();
   }
+
+  // Subtle gold straight-edge guide line while actively dragging with Ruler ON
+  if (APP.library.ruler && APP.library.isDrawing && APP.library.currentStroke && APP.library.currentStroke.points.length === 2) {
+    const [p0, p1] = APP.library.currentStroke.points;
+    ctx.save();
+    ctx.strokeStyle = '#e7c078';
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 1.2 * dpr;
+    ctx.setLineDash([5 * dpr, 4 * dpr]);
+    ctx.beginPath();
+    ctx.moveTo(p0.x * w, p0.y * h);
+    ctx.lineTo(p1.x * w, p1.y * h);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function getNormalizedCanvasPoint(e, canvas) {
@@ -1740,6 +1936,25 @@ function getNormalizedCanvasPoint(e, canvas) {
   };
 }
 
+/* Distance squared from point (px, py) to line segment (x1, y1)-(x2, y2) */
+function distToSegmentSq(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) {
+    const ex = px - x1;
+    const ey = py - y1;
+    return ex * ex + ey * ey;
+  }
+  let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  const projX = x1 + t * dx;
+  const projY = y1 + t * dy;
+  const ex = px - projX;
+  const ey = py - projY;
+  return ex * ex + ey * ey;
+}
+
 function eraseStrokesNear(pt) {
   const id = APP.library.activeDigestId;
   if (!id) return;
@@ -1748,11 +1963,28 @@ function eraseStrokesNear(pt) {
 
   const radiusSq = 20 * 20;
   const kept = list.filter((stroke) => {
-    const hit = stroke.points.some((p) => {
-      const dx = p.x * pt.rectW - pt.px;
-      const dy = p.y * pt.rectH - pt.py;
-      return dx * dx + dy * dy <= radiusSq;
-    });
+    const pts = stroke.points || [];
+    let hit = false;
+    if (pts.length === 1) {
+      const dx = pts[0].x * pt.rectW - pt.px;
+      const dy = pts[0].y * pt.rectH - pt.py;
+      hit = dx * dx + dy * dy <= radiusSq;
+    } else {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const dSq = distToSegmentSq(
+          pt.px,
+          pt.py,
+          pts[i].x * pt.rectW,
+          pts[i].y * pt.rectH,
+          pts[i + 1].x * pt.rectW,
+          pts[i + 1].y * pt.rectH
+        );
+        if (dSq <= radiusSq) {
+          hit = true;
+          break;
+        }
+      }
+    }
     if (hit) APP.library.erasedAnything = true;
     return !hit;
   });
@@ -1763,29 +1995,32 @@ function eraseStrokesNear(pt) {
   }
 }
 
+function updatePencilHint() {
+  const base = {
+    pencil: 'Apple Pencil Mode: Highlight or annotate with your Apple Pencil Pro while scrolling normally with your finger.',
+    draw: 'Touch / Mouse Draw Mode: Drag with finger, trackpad, or Pencil to highlight. Switch to Read Only to scroll.',
+    read: 'Read Only Mode: Ink stays visible (if toggled ON), while touches scroll or select text freely.'
+  };
+  const rulerSuffix = APP.library.ruler ? ' · Ruler ON (snaps horizontal across text lines).' : '';
+  document.getElementById('pencilModeHint').textContent = base[APP.library.mode] + rulerSuffix;
+}
+
 function setLibraryMode(mode) {
   APP.library.mode = mode;
   const stage = document.getElementById('digestStage');
   stage.classList.remove('mode-pencil', 'mode-draw', 'mode-read');
   stage.classList.add(`mode-${mode}`);
 
-  document.getElementById('btnModePencil').className = `btn btn-sm ${mode === 'pencil' ? 'btn-primary' : 'btn-secondary'}`;
-  document.getElementById('btnModeDraw').className = `btn btn-sm ${mode === 'draw' ? 'btn-primary' : 'btn-secondary'}`;
-  document.getElementById('btnModeRead').className = `btn btn-sm ${mode === 'read' ? 'btn-primary' : 'btn-secondary'}`;
-
-  const hints = {
-    pencil: 'Apple Pencil Mode: Highlight or annotate directly with your Apple Pencil Pro while scrolling normally with your finger.',
-    draw: 'Touch / Mouse Draw Mode: Drag with your finger, trackpad, or Pencil to highlight. Switch to Read Only to scroll.',
-    read: 'Read Only Mode: Ink stays visible (if toggled ON), while touches scroll or select text freely.'
-  };
-  document.getElementById('pencilModeHint').textContent = hints[mode];
+  document.getElementById('btnModePencil').className = `btn btn-xs ${mode === 'pencil' ? 'btn-gold' : 'btn-surface'}`;
+  document.getElementById('btnModeDraw').className = `btn btn-xs ${mode === 'draw' ? 'btn-gold' : 'btn-surface'}`;
+  document.getElementById('btnModeRead').className = `btn btn-xs ${mode === 'read' ? 'btn-gold' : 'btn-surface'}`;
+  updatePencilHint();
 }
 
 function wireLibraryCanvas() {
   const canvas = document.getElementById('digestCanvas');
   const stage = document.getElementById('digestStage');
 
-  // Lock page scrolling ONLY for Apple Pencil (stylus) when in Apple Pencil Mode
   const preventStylusScroll = (e) => {
     if (APP.library.mode === 'pencil' && APP.library.showInk) {
       const t = e.touches && e.touches[0];
@@ -1814,6 +2049,7 @@ function wireLibraryCanvas() {
       eraseStrokesNear(pt);
     } else {
       const isHighlight = APP.library.tool === 'highlighter';
+      APP.library.rulerStart = pt;
       APP.library.currentStroke = {
         tool: APP.library.tool,
         color: APP.library.color,
@@ -1833,13 +2069,25 @@ function wireLibraryCanvas() {
     if (APP.library.tool === 'eraser') {
       eraseStrokesNear(pt);
     } else if (APP.library.currentStroke) {
-      const pts = APP.library.currentStroke.points;
-      const last = pts[pts.length - 1];
-      const dx = pt.x - last.x;
-      const dy = pt.y - last.y;
-      if (dx * dx + dy * dy > 0.000004) {
-        pts.push({ x: pt.x, y: pt.y });
+      if (APP.library.ruler && APP.library.rulerStart) {
+        const start = APP.library.rulerStart;
+        // Snap razor-straight horizontally when within 22px vertically of start line
+        const snapHorizontal = Math.abs(pt.py - start.py) <= 22;
+        const endPt = {
+          x: pt.x,
+          y: snapHorizontal ? start.y : pt.y
+        };
+        APP.library.currentStroke.points = [{ x: start.x, y: start.y }, endPt];
         redrawDigestCanvas();
+      } else {
+        const pts = APP.library.currentStroke.points;
+        const last = pts[pts.length - 1];
+        const dx = pt.x - last.x;
+        const dy = pt.y - last.y;
+        if (dx * dx + dy * dy > 0.000004) {
+          pts.push({ x: pt.x, y: pt.y });
+          redrawDigestCanvas();
+        }
       }
     }
   });
@@ -1848,6 +2096,7 @@ function wireLibraryCanvas() {
     if (!APP.library.isDrawing || e.pointerId !== APP.library.activePointerId) return;
     APP.library.isDrawing = false;
     APP.library.activePointerId = null;
+    APP.library.rulerStart = null;
 
     const id = APP.library.activeDigestId;
     if (APP.library.currentStroke && id) {
@@ -1881,7 +2130,7 @@ function renderDigestVaultBadgeOnly() {
     const count = (APP.state.digestAnnotations[id] || []).length;
     const sub = li.querySelector('.small.muted');
     if (sub) {
-      sub.textContent = `${d.subjectId || 'NOTE'}${d.grNumber ? ` · ${d.grNumber}` : ''}${count > 0 ? ` · 🖍️ ${count}` : ''}`;
+      sub.textContent = `${d.subjectId || 'NOTE'}${d.grNumber ? ` · ${d.grNumber}` : ''}${count > 0 ? ` · ${count} marks` : ''}`;
     }
   });
 }
@@ -1891,7 +2140,7 @@ async function toggleClock() {
   if (!APP.state.activeSessionStart) {
     APP.state.activeSessionStart = Date.now();
     await saveState();
-    showToast('Clocked in! Town Tree is growing.');
+    showToast('Clocked in. Town Tree is growing.');
     renderAll();
     return;
   }
@@ -1920,9 +2169,9 @@ async function toggleClock() {
   renderAll();
 
   if (newStage.stage > prevStage) {
-    showToast(`Clocked out (+${coinsEarned} 🪙)! Town Tree grew to ${newStage.name}!`);
+    showToast(`Clocked out (+${coinsEarned} Gold). Town Tree reached ${newStage.name}.`);
   } else {
-    showToast(`Clocked out! Logged ${formatMS(elapsed)} (+${coinsEarned} 🪙).`);
+    showToast(`Clocked out. Logged ${formatMS(elapsed)} (+${coinsEarned} Gold).`);
   }
 }
 
@@ -1949,9 +2198,9 @@ async function logManualStudy(minutes) {
   renderAll();
 
   if (newStage.stage > prevStage) {
-    showToast(`Logged ${minutes}m (+${coinsEarned} 🪙)! Town Tree grew to ${newStage.name}!`);
+    showToast(`Logged ${minutes}m (+${coinsEarned} Gold). Town Tree reached ${newStage.name}.`);
   } else {
-    showToast(`Logged ${minutes}m (+${coinsEarned} 🪙).`);
+    showToast(`Logged ${minutes}m (+${coinsEarned} Gold).`);
   }
 }
 
@@ -1968,7 +2217,7 @@ async function upgradeBuilding(buildingId) {
 
   const cost = b.costs[currentLevel];
   if (APP.state.coins < cost) {
-    showToast(`Need ${cost} coins to upgrade ${b.name}.`);
+    showToast(`Need ${cost} Gold to upgrade ${b.name}.`);
     return;
   }
 
@@ -1976,7 +2225,7 @@ async function upgradeBuilding(buildingId) {
   APP.state.buildingLevels[buildingId] = currentLevel + 1;
   await saveState();
   renderAll();
-  showToast(`${b.name} upgraded to Level ${currentLevel + 1}!`);
+  showToast(`${b.name} upgraded to Level ${currentLevel + 1}.`);
 }
 
 async function claimWotd() {
@@ -1986,13 +2235,13 @@ async function claimWotd() {
   APP.state.coins += reward;
   await saveState();
   renderAll();
-  showToast(`Daily term claimed! +${reward} 🪙`);
+  showToast(`Daily term claimed (+${reward} Gold).`);
 }
 
 function exportBackup() {
   const payload = {
     app: 'JurisKeep',
-    version: 'v3',
+    version: 'v4',
     exportedAt: new Date().toISOString(),
     state: APP.state
   };
@@ -2018,7 +2267,7 @@ async function importBackup(file) {
     await saveState();
     renderAll();
     loadFlashcardDeck(false);
-    showToast('Backup restored successfully!');
+    showToast('Backup restored successfully.');
   } catch {
     showToast('Could not read that backup file.');
   }
@@ -2026,10 +2275,10 @@ async function importBackup(file) {
 
 async function checkForAppUpdate() {
   if (!navigator.onLine) {
-    showToast('Connect to Wi-Fi to check for app updates.');
+    showToast('Connect to Wi-Fi to check for updates.');
     return;
   }
-  showToast('Checking for latest version…');
+  showToast('Pulling latest version…');
   try {
     if (APP.swRegistration) {
       await APP.swRegistration.update();
@@ -2045,6 +2294,7 @@ async function checkForAppUpdate() {
 
 /* ---------- Events & Bootstrap ---------- */
 function switchAcademySubtab(subtabId) {
+  APP.activeSubtab = subtabId;
   document.querySelectorAll('.subtab-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.subtab === subtabId);
   });
@@ -2053,6 +2303,12 @@ function switchAcademySubtab(subtabId) {
   });
   if (subtabId === 'flashcards' && !APP.fc.cards.length) {
     loadFlashcardDeck(false);
+  }
+  // Keep sidebar active state synced when switching subtabs inside Academy
+  if (APP.activeTab === 'academy') {
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.navTab === 'academy' && btn.dataset.navSubtab === subtabId);
+    });
   }
 }
 
@@ -2077,24 +2333,36 @@ function populateSubjectDropdowns() {
 }
 
 function wireEvents() {
-  // Primary tabs
-  document.querySelectorAll('.tab-btn').forEach((btn) => {
+  // Sidebar navigation
+  document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
-      // Pause/exit live raid if leaving Barracks tab so enemy doesn't attack in background
-      if (btn.dataset.tab !== 'barracks' && APP.raid.active) {
-        exitRaidArena();
-        showToast('Paused & exited active raid.');
-      }
-
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
-
-      if (btn.dataset.tab === 'library') {
-        requestAnimationFrame(resizeDigestCanvas);
-      }
+      navigateTo(btn.dataset.navTab, btn.dataset.navSubtab || null, btn.dataset.scrollTarget || null);
     });
+  });
+
+  // Mobile drawer toggle
+  document.getElementById('btnMobileMenu').addEventListener('click', () => {
+    document.getElementById('sidebar').classList.toggle('open');
+    document.getElementById('sidebarBackdrop').classList.toggle('hidden');
+  });
+  document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileDrawer);
+
+  // Hero quick CTAs
+  document.getElementById('btnHeroStudy').addEventListener('click', () => {
+    if (!APP.state.activeSessionStart) toggleClock();
+    navigateTo('library');
+  });
+  document.getElementById('btnHeroArena').addEventListener('click', () => {
+    navigateTo('academy', 'quiz');
+  });
+
+  // Global search
+  const searchInput = document.getElementById('globalSearchInput');
+  searchInput.addEventListener('input', (e) => handleGlobalSearch(e.target.value));
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.search-wrap')) {
+      document.getElementById('globalSearchResults').classList.add('hidden');
+    }
   });
 
   // Academy sub-tabs
@@ -2102,7 +2370,7 @@ function wireEvents() {
     btn.addEventListener('click', () => switchAcademySubtab(btn.dataset.subtab));
   });
 
-  // Topbar Update & Backup
+  // Footer Update & Backup
   document.getElementById('btnCheckUpdate').addEventListener('click', checkForAppUpdate);
   document.getElementById('btnExportBackup').addEventListener('click', exportBackup);
   document.getElementById('inputImportBackup').addEventListener('change', (e) => {
@@ -2111,8 +2379,10 @@ function wireEvents() {
     e.target.value = '';
   });
 
-  // Clocktower & manual log
+  // Clocktower + Topbar timer sync
   document.getElementById('btnClockToggle').addEventListener('click', toggleClock);
+  document.getElementById('btnTopTimerToggle').addEventListener('click', toggleClock);
+
   const manualForm = document.getElementById('manualLogForm');
   document.getElementById('btnManualLogToggle').addEventListener('click', () => manualForm.classList.toggle('hidden'));
   document.getElementById('btnCancelManualLog').addEventListener('click', () => manualForm.classList.add('hidden'));
@@ -2144,7 +2414,7 @@ function wireEvents() {
     examForm.reset();
     examForm.classList.add('hidden');
     renderExams();
-    showToast('Exam added to calendar.');
+    showToast('Deadline added to calendar.');
   });
 
   // Quiz & Bar Exam controls
@@ -2164,7 +2434,7 @@ function wireEvents() {
     updateQuizAvailableCount();
   });
 
-  // Endless mode controls (Subject + Exam Type)
+  // Endless mode controls
   document.getElementById('btnStartEndless').addEventListener('click', startEndlessMode);
   document.getElementById('btnStopEndless').addEventListener('click', stopEndlessMode);
   document.getElementById('btnNextEndless').addEventListener('click', nextEndlessQuestion);
@@ -2259,7 +2529,8 @@ function wireEvents() {
     syncAddQFields();
     renderAcademyOverview();
     renderCustomBankLists();
-    showToast('Question saved privately on your iPad!');
+    renderKpis();
+    showToast('Question saved privately on your iPad.');
   });
 
   document.getElementById('addFlashcardForm').addEventListener('submit', async (e) => {
@@ -2275,11 +2546,12 @@ function wireEvents() {
     e.target.reset();
     renderAcademyOverview();
     renderCustomBankLists();
+    renderKpis();
     loadFlashcardDeck(false);
-    showToast('Flashcard saved privately on your iPad!');
+    showToast('Flashcard saved privately on your iPad.');
   });
 
-  // Phase 5A: Barracks Raid controls
+  // Barracks Raids
   document.querySelectorAll('[data-start-raid]').forEach((btn) => {
     btn.addEventListener('click', () => startRaid(btn.dataset.startRaid));
   });
@@ -2314,10 +2586,10 @@ function wireEvents() {
     raidForm.reset();
     raidForm.classList.add('hidden');
     renderBarracksOverview();
-    showToast('Custom raid phrase added!');
+    showToast('Custom raid phrase added.');
   });
 
-  // Phase 5B: Library & Apple Pencil controls
+  // Library & Apple Pencil Studio
   document.getElementById('digestSearchInput').addEventListener('input', renderDigestVault);
   document.getElementById('digestSubjectFilter').addEventListener('change', renderDigestVault);
 
@@ -2347,7 +2619,8 @@ function wireEvents() {
     digForm.reset();
     digForm.classList.add('hidden');
     renderDigestVault();
-    showToast('Case digest saved privately on your iPad!');
+    renderKpis();
+    showToast('Case digest saved privately on your iPad.');
   });
 
   document.getElementById('btnModePencil').addEventListener('click', () => setLibraryMode('pencil'));
@@ -2356,8 +2629,8 @@ function wireEvents() {
 
   const clearActiveToolButtons = () => {
     document.querySelectorAll('.swatch-btn').forEach((b) => b.classList.remove('active'));
-    document.getElementById('btnToolPen').className = 'btn btn-sm btn-secondary';
-    document.getElementById('btnToolEraser').className = 'btn btn-sm btn-secondary';
+    document.getElementById('btnToolPen').className = 'btn btn-xs btn-surface';
+    document.getElementById('btnToolEraser').className = 'btn btn-xs btn-surface';
   };
 
   document.querySelectorAll('.swatch-btn').forEach((btn) => {
@@ -2371,23 +2644,31 @@ function wireEvents() {
 
   document.getElementById('btnToolPen').addEventListener('click', (e) => {
     clearActiveToolButtons();
-    e.currentTarget.className = 'btn btn-sm btn-primary';
+    e.currentTarget.className = 'btn btn-xs btn-gold';
     APP.library.tool = 'pen';
     APP.library.color = e.currentTarget.dataset.color;
   });
 
   document.getElementById('btnToolEraser').addEventListener('click', (e) => {
     clearActiveToolButtons();
-    e.currentTarget.className = 'btn btn-sm btn-danger';
+    e.currentTarget.className = 'btn btn-xs btn-danger';
     APP.library.tool = 'eraser';
+  });
+
+  // Straight-Line Ruler toggle
+  document.getElementById('btnToggleRuler').addEventListener('click', (e) => {
+    APP.library.ruler = !APP.library.ruler;
+    e.currentTarget.textContent = APP.library.ruler ? '📏 Ruler: ON' : '📏 Ruler: OFF';
+    e.currentTarget.className = `btn btn-xs ${APP.library.ruler ? 'btn-gold' : 'btn-surface'}`;
+    updatePencilHint();
   });
 
   document.getElementById('btnToggleInk').addEventListener('click', (e) => {
     APP.library.showInk = !APP.library.showInk;
     const canvas = document.getElementById('digestCanvas');
     canvas.classList.toggle('ink-hidden', !APP.library.showInk);
-    e.currentTarget.textContent = APP.library.showInk ? '👁️ Highlights: ON' : '🙈 Highlights: OFF';
-    e.currentTarget.className = `btn btn-sm ${APP.library.showInk ? 'btn-gold' : 'btn-ghost'}`;
+    e.currentTarget.textContent = APP.library.showInk ? 'Ink: ON' : 'Ink: OFF';
+    e.currentTarget.className = `btn btn-xs ${APP.library.showInk ? 'btn-gold' : 'btn-ghost'}`;
     redrawDigestCanvas();
   });
 
@@ -2420,14 +2701,14 @@ function wireEvents() {
 function updateOfflineBadge() {
   const el = document.getElementById('offlineBadge');
   if (!navigator.onLine) {
-    el.textContent = 'Offline Mode · Running locally';
-    el.style.color = '#fcd34d';
+    el.textContent = '● Offline · Running locally';
+    el.style.color = '#e7c078';
   } else if (APP.swReady || ('serviceWorker' in navigator && navigator.serviceWorker.controller)) {
-    el.textContent = 'Online · Cached for offline use';
-    el.style.color = '#10b981';
+    el.textContent = '● Online · Cached offline';
+    el.style.color = '#22c55e';
   } else {
-    el.textContent = 'Online · Caching files…';
-    el.style.color = '#94a3b8';
+    el.textContent = '● Online · Caching files…';
+    el.style.color = '#8b95a7';
   }
 }
 
@@ -2492,6 +2773,7 @@ async function init() {
       renderTimer();
       renderHud();
       renderTownTree();
+      renderKpis();
     }
   }, 1000);
 }
