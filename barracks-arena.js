@@ -1,8 +1,16 @@
-/* JurisKeep — Ancient Multi-Armed Demon Lord Barracks Canvas Engine (v7)
+/* JurisKeep — Ancient Multi-Armed Demon Lord Barracks Canvas Engine (v8: World-Breaker Edition)
  * Procedural 8-armed Ancient Demon Lord vs. marching PNG mob waves
- * Features: Keystroke Arcane Bolts, Obsidian Ground Spikes, Hellfire Volley,
- * Abyssal Void Laser, Lifesteal Soul Wisps, Endless Siege, Zen Mode & Web Audio SFX.
- * Includes offscreen sprite downscaling & Safari-safe hit flashes for smooth iPad 60 FPS.
+ * Features:
+ *   - Robust phrase normalization (smart quotes/dashes/NBSP/extra spaces) + red overflow display + Enter fallback
+ *   - Defensive global overrides so legacy app.js DOM hooks can never crash the canvas stage
+ *   - World-Splitting Attacks:
+ *       1. Keystroke Arcane Bolts (rapid arm-snap barrage)
+ *       2. Tectonic Rift (ground-ripping magma fissure + obsidian spires + flying rock debris)
+ *       3. Apocalyptic Meteor Cataclysm (sky portals + diagonal blazing meteors + shockwave domes + craters)
+ *       4. World-Split Void Laser (eclipse dimming + singularity suck-in + reality cracks + impact frame + horizon scar)
+ *   - Persistent fading battle scars, combo storm atmosphere, mob knock-up physics, Lifesteal wisps
+ *   - Offscreen sprite thumbnails (256px) + Safari-safe additive flashes + Web Audio procedural boom/rumble SFX
+ *   - Preserves Skirmish, Standard, Boss, Endless Siege, SFX toggle, and Zen Mode.
  */
 
 (function initAncientDemonLordBarracks() {
@@ -10,8 +18,13 @@
   const VIRTUAL_H = 360;
   const FLOOR_Y = 308;
   const DEMON_X = 148;
-  const DEMON_BASE_Y = 200;
+  const DEMON_BASE_Y = 198;
   const MELEE_STOP_X = 252;
+
+  const MAX_PARTICLES = 240;
+  const MAX_DEBRIS = 42;
+  const MAX_SCARS = 12;
+  const MAX_CRACKS = 10;
 
   const TIER_WAVE_CONFIG = {
     skirmish: {
@@ -93,6 +106,7 @@
       size: 76,
       bobAmp: 7,
       bobFreq: 9.0,
+      mass: 0.85,
       isBoss: false
     },
     knight: {
@@ -107,6 +121,7 @@
       size: 92,
       bobAmp: 6,
       bobFreq: 7.4,
+      mass: 1.0,
       isBoss: false
     },
     darkknight: {
@@ -121,6 +136,7 @@
       size: 98,
       bobAmp: 5,
       bobFreq: 6.4,
+      mass: 1.25,
       isBoss: false
     },
     warlord: {
@@ -135,6 +151,7 @@
       size: 134,
       bobAmp: 5,
       bobFreq: 5.0,
+      mass: 2.4,
       isBoss: true
     }
   };
@@ -160,6 +177,7 @@
     sfxEnabled: true,
     zenMode: false,
     audioCtx: null,
+    noiseBuffer: null,
     images: {},
     sprites: {},
     bgImage: null,
@@ -168,20 +186,34 @@
     projectiles: [],
     spikes: [],
     lasers: [],
+    portals: [],
+    skyCracks: [],
+    scars: [],
+    debris: [],
     rings: [],
+    bgBolts: [],
     particles: [],
     floats: [],
     wisps: [],
+    riftWaves: [],
     spawnQueue: [],
     spawnTimer: 0,
     passiveTimer: 0,
+    stormTimer: 0,
     totalWaveMobs: 0,
     mobsDefeatedInWave: 0,
     totalKills: 0,
     spellRotation: 0,
     shakeMag: 0,
     shakeTime: 0,
+    shakeDirY: 0,
     hitstop: 0,
+    dimmer: 0,
+    dimmerTarget: 0,
+    flashAlpha: 0,
+    flashColor: '#ffffff',
+    splitScar: 0,
+    splitScarY: DEMON_BASE_Y + 4,
     hurtFlash: 0,
     healFlash: 0,
     demon: {
@@ -198,6 +230,20 @@
     }
   };
 
+  /* ---------- Text Normalization (Fixes Smart Punctuation / Extra Spaces) ---------- */
+  function normalizeRaidChar(ch) {
+    return String(ch ?? '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2013\u2014]/g, '-')
+      .toLowerCase();
+  }
+
+  function normalizeRaidText(str) {
+    return normalizeRaidChar(str).replace(/\s+/g, ' ').trim();
+  }
+
   /* ---------- Scoped CSS for the Canvas Arena ---------- */
   function injectArenaStyles() {
     if (document.getElementById('barracksCanvasStyles')) return;
@@ -209,17 +255,17 @@
         width: 100%;
         border-radius: 10px;
         border: 1px solid var(--border-gold);
-        background: #080b12;
+        background: #06080f;
         overflow: hidden;
         margin-bottom: 14px;
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+        box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65);
       }
       .raid-canvas-el {
         display: block;
         width: 100%;
         height: auto;
         aspect-ratio: 960 / 360;
-        background: #080b12;
+        background: #06080f;
         cursor: text;
       }
       .raid-canvas-hud {
@@ -282,17 +328,17 @@
         color: #cbd5e1;
       }
       .arena-banner-pill {
-        background: rgba(9, 13, 21, 0.8);
+        background: rgba(9, 13, 21, 0.82);
         backdrop-filter: blur(6px);
-        border: 1px solid rgba(212, 166, 86, 0.44);
+        border: 1px solid rgba(212, 166, 86, 0.48);
         border-radius: 999px;
         padding: 5px 14px;
         font-size: 0.78rem;
         font-weight: 700;
         color: #fde68a;
         text-align: center;
-        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
-        max-width: 390px;
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+        max-width: 410px;
       }
       .arena-spell-legend {
         position: absolute;
@@ -306,12 +352,12 @@
         pointer-events: none;
         z-index: 4;
         font-size: 0.7rem;
-        color: rgba(226, 232, 240, 0.88);
+        color: rgba(226, 232, 240, 0.9);
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
       }
       .arena-spell-legend span {
-        background: rgba(9, 13, 21, 0.7);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(9, 13, 21, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.09);
         border-radius: 5px;
         padding: 2px 7px;
       }
@@ -326,7 +372,7 @@
           position: static;
           grid-template-columns: 1fr 1fr;
           padding: 8px 10px;
-          background: rgba(9, 13, 21, 0.92);
+          background: rgba(9, 13, 21, 0.94);
           border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
         .arena-banner-pill {
@@ -346,7 +392,7 @@
     document.head.appendChild(style);
   }
 
-  /* ---------- Web Audio Zero-Asset Synth SFX ---------- */
+  /* ---------- Web Audio Zero-Asset Cataclysm Synth SFX ---------- */
   function ensureAudio() {
     if (!ARENA.sfxEnabled) return null;
     try {
@@ -354,10 +400,35 @@
       if (!AC) return null;
       if (!ARENA.audioCtx) ARENA.audioCtx = new AC();
       if (ARENA.audioCtx.state === 'suspended') ARENA.audioCtx.resume();
+      if (!ARENA.noiseBuffer && ARENA.audioCtx.createBuffer) {
+        const len = ARENA.audioCtx.sampleRate * 1.2;
+        const buf = ARENA.audioCtx.createBuffer(1, len, ARENA.audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        ARENA.noiseBuffer = buf;
+      }
       return ARENA.audioCtx;
     } catch {
       return null;
     }
+  }
+
+  function playNoiseBurst(ctx, start, dur, filterFreq, endFreq, vol, type = 'lowpass') {
+    if (!ARENA.noiseBuffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = ARENA.noiseBuffer;
+    const filt = ctx.createBiquadFilter();
+    filt.type = type;
+    filt.frequency.setValueAtTime(filterFreq, start);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), start + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+    src.connect(filt).connect(gain).connect(ctx.destination);
+    src.start(start);
+    src.stop(start + dur + 0.02);
   }
 
   function playSfx(kind) {
@@ -369,55 +440,85 @@
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(520 + Math.random() * 140, now);
-        osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+        osc.frequency.setValueAtTime(520 + Math.random() * 170, now);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.045);
         gain.gain.setValueAtTime(0.055, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
         osc.connect(gain).connect(ctx.destination);
         osc.start(now);
         osc.stop(now + 0.055);
       } else if (kind === 'spikes') {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(165, now);
-        osc.frequency.exponentialRampToValueAtTime(48, now + 0.24);
-        gain.gain.setValueAtTime(0.11, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.26);
+        // Tectonic earth crack + sub-rumble
+        const sub = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        sub.type = 'sawtooth';
+        sub.frequency.setValueAtTime(118, now);
+        sub.frequency.exponentialRampToValueAtTime(36, now + 0.52);
+        subGain.gain.setValueAtTime(0.16, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.54);
+        sub.connect(subGain).connect(ctx.destination);
+        sub.start(now);
+        sub.stop(now + 0.56);
+        playNoiseBurst(ctx, now, 0.45, 780, 95, 0.14, 'lowpass');
+        playNoiseBurst(ctx, now + 0.04, 0.22, 1800, 420, 0.09, 'bandpass');
       } else if (kind === 'fireball') {
+        // Sky-rift roar + falling whistle
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(340, now);
-        osc.frequency.exponentialRampToValueAtTime(82, now + 0.28);
-        gain.gain.setValueAtTime(0.12, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.36);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
         osc.connect(gain).connect(ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.31);
+        osc.stop(now + 0.4);
+        playNoiseBurst(ctx, now, 0.55, 1100, 180, 0.11, 'bandpass');
+      } else if (kind === 'boom') {
+        const sub = ctx.createOscillator();
+        const g = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(125, now);
+        sub.frequency.exponentialRampToValueAtTime(32, now + 0.28);
+        g.gain.setValueAtTime(0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        sub.connect(g).connect(ctx.destination);
+        sub.start(now);
+        sub.stop(now + 0.32);
+        playNoiseBurst(ctx, now, 0.26, 620, 70, 0.11, 'lowpass');
       } else if (kind === 'laser') {
+        // Singularity suction rising whine -> dimensional shatter + sub-drop roar
+        const rise = ctx.createOscillator();
+        const rg = ctx.createGain();
+        rise.type = 'sine';
+        rise.frequency.setValueAtTime(160, now);
+        rise.frequency.exponentialRampToValueAtTime(980, now + 0.2);
+        rg.gain.setValueAtTime(0.09, now);
+        rg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        rise.connect(rg).connect(ctx.destination);
+        rise.start(now);
+        rise.stop(now + 0.23);
+
+        const beamStart = now + 0.19;
         const osc1 = ctx.createOscillator();
         const osc2 = ctx.createOscillator();
         const gain = ctx.createGain();
         osc1.type = 'sawtooth';
         osc2.type = 'square';
-        osc1.frequency.setValueAtTime(110, now);
-        osc1.frequency.exponentialRampToValueAtTime(640, now + 0.14);
-        osc1.frequency.exponentialRampToValueAtTime(72, now + 0.54);
-        osc2.frequency.setValueAtTime(220, now);
-        osc2.frequency.exponentialRampToValueAtTime(108, now + 0.54);
-        gain.gain.setValueAtTime(0.12, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+        osc1.frequency.setValueAtTime(195, beamStart);
+        osc1.frequency.exponentialRampToValueAtTime(38, beamStart + 0.68);
+        osc2.frequency.setValueAtTime(96, beamStart);
+        osc2.frequency.exponentialRampToValueAtTime(28, beamStart + 0.68);
+        gain.gain.setValueAtTime(0.15, beamStart);
+        gain.gain.exponentialRampToValueAtTime(0.001, beamStart + 0.72);
         osc1.connect(gain);
         osc2.connect(gain);
         gain.connect(ctx.destination);
-        osc1.start(now);
-        osc2.start(now);
-        osc1.stop(now + 0.57);
-        osc2.stop(now + 0.57);
+        osc1.start(beamStart);
+        osc2.start(beamStart);
+        osc1.stop(beamStart + 0.74);
+        osc2.stop(beamStart + 0.74);
+        playNoiseBurst(ctx, beamStart, 0.65, 2200, 120, 0.16, 'lowpass');
       } else if (kind === 'hurt') {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -441,16 +542,16 @@
         osc.start(now);
         osc.stop(now + 0.17);
       } else if (kind === 'phase') {
-        [330, 440, 660].forEach((freq, idx) => {
+        [220, 330, 440, 660].forEach((freq, idx) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = 'triangle';
-          osc.frequency.setValueAtTime(freq, now + idx * 0.07);
-          gain.gain.setValueAtTime(0.09, now + idx * 0.07);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.22);
+          osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+          gain.gain.setValueAtTime(0.09, now + idx * 0.065);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.28);
           osc.connect(gain).connect(ctx.destination);
-          osc.start(now + idx * 0.07);
-          osc.stop(now + idx * 0.07 + 0.24);
+          osc.start(now + idx * 0.065);
+          osc.stop(now + idx * 0.065 + 0.3);
         });
       }
     } catch {
@@ -535,24 +636,24 @@
     const setupHeader = document.querySelector('#raidSetupCard .card-header p');
     if (setupHeader) {
       setupHeader.textContent =
-        'Command the 8-Armed Ancient Demon Lord against marching PNG mob waves. Every keystroke fires Arcane Bolts; completed phrases unleash Ground Spikes, Hellfire Fireballs, and Abyssal Void Lasers with Lifesteal.';
+        'Command the 8-Armed Ancient Demon Lord against marching PNG mob waves. Keystrokes fire Arcane Bolts; completed phrases unleash Tectonic Rift Spikes, Apocalyptic Meteor Rain, and World-Splitting Void Lasers with Lifesteal.';
     }
 
     const tierCards = document.querySelectorAll('#raidSetupCard .raid-tier-card');
     const copyMap = [
       {
         title: 'Skirmish — Vanguard Wave',
-        desc: '6 marching mobs (Goblin Clerks & Foot Knights) · Spikes, Fireballs & Lasers · Lifesteal active',
+        desc: '6 marching mobs (Goblin Clerks & Foot Knights) · Tectonic Rifts, Meteors & Void Lasers · Lifesteal active',
         btn: 'Launch Skirmish'
       },
       {
         title: 'Standard — Crusader Assault',
-        desc: '9 marching mobs (Knights & Dark Champions) · Harder maxims · Full ancient spell arsenal',
+        desc: '9 marching mobs (Knights & Dark Champions) · Harder maxims · Full world-splitting arsenal',
         btn: 'Unleash Demon Lord'
       },
       {
         title: 'Boss — Grand Inquisition',
-        desc: '11-mob siege ending with a Giant Warlord Boss · Heavy codal phrases · Spikes, Fireballs & Lasers',
+        desc: '11-mob siege ending with a Giant Warlord Boss · Heavy codal phrases · Sky-shattering cataclysms',
         btn: 'Defend the Throne'
       },
       {
@@ -624,7 +725,7 @@
             <div id="demonSubStatus" class="arena-hud-sub">8-Armed Sovereign · Lifesteal Active</div>
           </div>
 
-          <div id="raidBattleBanner" class="arena-banner-pill">Type to unleash Spikes, Fireballs &amp; Void Lasers!</div>
+          <div id="raidBattleBanner" class="arena-banner-pill">Type to split earth &amp; sky!</div>
 
           <div class="arena-hud-box right">
             <div class="arena-hud-title">
@@ -640,8 +741,8 @@
         <canvas id="raidBattleCanvas" class="raid-canvas-el" width="${VIRTUAL_W}" height="${VIRTUAL_H}"></canvas>
         <div class="arena-spell-legend">
           <span>Keys: Arcane Bolts</span>
-          <span>Phrases: 🌋 Ground Spikes &amp; 🔥 Hellfire Volley</span>
-          <span>Combo ×3 / Crits / Hard: ⚡ Abyssal Void Laser</span>
+          <span>Phrases: 🌋 Tectonic Rift &amp; ☄ Meteor Rain</span>
+          <span>Combo ×3 / Crits / Hard: ⚡ World-Split Laser</span>
         </div>
       `;
       ARENA.canvas = document.getElementById('raidBattleCanvas');
@@ -689,7 +790,7 @@
     const phaseDmgMult = tierCfg.isEndless ? 1 + Math.floor((phase - 1) / 2) * 0.14 : 1;
 
     const maxHp = Math.round(spec.baseHp * tierCfg.mobHpScale * phaseHpMult);
-    const laneOffset = (Math.random() - 0.5) * 32;
+    const laneOffset = (Math.random() - 0.5) * 30;
 
     ARENA.mobs.push({
       id: `mob-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -697,6 +798,8 @@
       spec,
       x: VIRTUAL_W + 46 + Math.random() * 28,
       y: FLOOR_Y + laneOffset,
+      liftY: 0,
+      vy: 0,
       hp: maxHp,
       maxHp,
       speed: spec.speed * tierCfg.mobSpeedScale * phaseSpdMult * (0.94 + Math.random() * 0.12),
@@ -720,103 +823,223 @@
       .sort((a, b) => a.x - b.x);
   }
 
-  /* ---------- Particles, Shockwave Rings, Floating Numbers & Lifesteal Wisps ---------- */
+  /* ---------- VFX Generators (Particles, Debris, Cracks, Scars, Lightning, Rings) ---------- */
+  function pushParticle(pt) {
+    if (ARENA.particles.length >= MAX_PARTICLES) {
+      ARENA.particles.shift();
+    }
+    ARENA.particles.push(pt);
+  }
+
   function spawnFloat(x, y, text, color, scale = 1) {
     ARENA.floats.push({
       x,
       y,
-      vy: -48,
+      vy: -52,
       text,
       color,
       scale,
-      life: 0.92,
-      maxLife: 0.92
+      life: 0.96,
+      maxLife: 0.96
     });
   }
 
-  function spawnRing(x, y, maxR, color) {
+  function spawnRing(x, y, maxR, color, flatY = 1) {
     ARENA.rings.push({
       x,
       y,
       r: 8,
       maxR,
       color,
-      life: 0.34,
-      maxLife: 0.34
+      flatY,
+      life: 0.42,
+      maxLife: 0.42
     });
   }
 
-  function spawnBurst(x, y, color, count = 10, speed = 130) {
+  function spawnBurst(x, y, color, count = 10, speed = 150, gravity = 220) {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = (0.35 + Math.random() * 0.85) * speed;
-      ARENA.particles.push({
+      const spd = (0.3 + Math.random() * 0.9) * speed;
+      pushParticle({
         x,
         y,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 35,
-        r: 2 + Math.random() * 3.5,
+        vy: Math.sin(ang) * spd - 45,
+        r: 2 + Math.random() * 3.8,
         color,
-        life: 0.38 + Math.random() * 0.32,
-        maxLife: 0.7,
-        gravity: 220
+        life: 0.36 + Math.random() * 0.36,
+        maxLife: 0.72,
+        gravity
       });
     }
+  }
+
+  function spawnRockDebris(x, y, count = 6, power = 1.0) {
+    for (let i = 0; i < count; i++) {
+      if (ARENA.debris.length >= MAX_DEBRIS) ARENA.debris.shift();
+      const s = 4 + Math.random() * 8;
+      // Build rough polygon rock shape
+      const pts = [];
+      const verts = 5;
+      for (let v = 0; v < verts; v++) {
+        const a = (v / verts) * Math.PI * 2;
+        const rad = s * (0.65 + Math.random() * 0.45);
+        pts.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad });
+      }
+      ARENA.debris.push({
+        x: x + (Math.random() - 0.5) * 32,
+        y: y - Math.random() * 10,
+        vx: (Math.random() - 0.35) * 260 * power,
+        vy: -(170 + Math.random() * 250) * power,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 14,
+        pts,
+        glow: Math.random() < 0.45,
+        life: 1.0 + Math.random() * 0.55,
+        maxLife: 1.55
+      });
+    }
+  }
+
+  function spawnRealityCrack(originX, originY, mainAngle, length, color = '#fbbf24', branches = 2, dur = 1.25) {
+    if (ARENA.skyCracks.length >= MAX_CRACKS) ARENA.skyCracks.shift();
+    const buildPath = (sx, sy, ang, len, segs) => {
+      const pts = [{ x: sx, y: sy }];
+      let cx = sx;
+      let cy = sy;
+      const step = len / segs;
+      for (let i = 1; i <= segs; i++) {
+        const jitter = (Math.random() - 0.5) * 0.58;
+        cx += Math.cos(ang + jitter) * step;
+        cy += Math.sin(ang + jitter) * step;
+        pts.push({ x: cx, y: cy });
+      }
+      return pts;
+    };
+
+    const main = buildPath(originX, originY, mainAngle, length, 6);
+    const subPaths = [];
+    for (let b = 0; b < branches; b++) {
+      const anchor = main[1 + Math.floor(Math.random() * Math.max(1, main.length - 2))];
+      const side = b % 2 === 0 ? 1 : -1;
+      subPaths.push(buildPath(anchor.x, anchor.y, mainAngle + side * (0.5 + Math.random() * 0.55), length * 0.48, 3));
+    }
+    ARENA.skyCracks.push({
+      main,
+      subPaths,
+      color,
+      age: 0,
+      dur
+    });
+  }
+
+  function spawnGroundScar(x, width, kind = 'fissure') {
+    if (ARENA.scars.length >= MAX_SCARS) ARENA.scars.shift();
+    const cracks = [];
+    const n = kind === 'crater' ? 6 : 4;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const len = width * (0.55 + Math.random() * 0.65);
+      cracks.push({
+        x1: x,
+        y1: FLOOR_Y + 4,
+        x2: x + Math.cos(ang) * len,
+        y2: FLOOR_Y + 4 + Math.sin(ang) * len * 0.24
+      });
+    }
+    ARENA.scars.push({
+      x,
+      width,
+      kind,
+      cracks,
+      age: 0,
+      dur: 6.5
+    });
+  }
+
+  function spawnStormBolt(color = '#f87171') {
+    const startX = 90 + Math.random() * (VIRTUAL_W - 140);
+    const pts = [{ x: startX, y: 0 }];
+    let cx = startX;
+    let cy = 0;
+    const steps = 6;
+    for (let i = 1; i <= steps; i++) {
+      cx += (Math.random() - 0.5) * 76;
+      cy = (FLOOR_Y * 0.85 * i) / steps;
+      pts.push({ x: cx, y: cy });
+    }
+    ARENA.bgBolts.push({ pts, color, life: 0.22, maxLife: 0.22 });
   }
 
   function spawnLifestealWisps(fromX, fromY, healAmount) {
-    const count = healAmount >= 15 ? 3 : 2;
+    const count = healAmount >= 15 ? 4 : 2;
     for (let i = 0; i < count; i++) {
       ARENA.wisps.push({
-        x: fromX + (Math.random() - 0.5) * 26,
+        x: fromX + (Math.random() - 0.5) * 28,
         y: fromY - 30 + (Math.random() - 0.5) * 24,
         ctrlX: (fromX + DEMON_X) * 0.5,
-        ctrlY: Math.min(fromY, DEMON_BASE_Y) - 65 - Math.random() * 45,
+        ctrlY: Math.min(fromY, DEMON_BASE_Y) - 68 - Math.random() * 48,
         startX: fromX,
         startY: fromY - 28,
         t: 0,
-        dur: 0.45 + i * 0.08
+        dur: 0.44 + i * 0.08
       });
     }
   }
 
-  function triggerShake(mag, dur = 0.24) {
+  function triggerShake(mag, dur = 0.28, dirY = 0) {
     ARENA.shakeMag = Math.max(ARENA.shakeMag, mag);
     ARENA.shakeTime = Math.max(ARENA.shakeTime, dur);
+    if (dirY) ARENA.shakeDirY = Math.max(ARENA.shakeDirY, dirY);
   }
 
-  /* ---------- Damage Application ---------- */
-  function damageMob(mob, dmg, knockback = 18, isCrit = false, colorOverride = null) {
+  function triggerFlash(color, alpha = 0.55) {
+    ARENA.flashColor = color;
+    ARENA.flashAlpha = Math.max(ARENA.flashAlpha, alpha);
+  }
+
+  /* ---------- Damage & Physics Application ---------- */
+  function damageMob(mob, dmg, knockback = 20, isCrit = false, colorOverride = null, liftImpulse = 0) {
     if (!mob || mob.dying) return false;
     const actual = Math.max(1, Math.round(dmg));
     mob.hp = Math.max(0, mob.hp - actual);
     mob.hitFlash = 0.22;
     mob.pose = 'hit';
-    mob.knockVel = Math.max(mob.knockVel, knockback * (mob.spec.isBoss ? 0.35 : 1));
+    const invMass = 1 / (mob.spec.mass || 1);
+    mob.knockVel = Math.max(mob.knockVel, knockback * invMass);
+    if (liftImpulse > 0) {
+      mob.vy = Math.min(mob.vy, -liftImpulse * Math.min(1, invMass * 1.15));
+    }
     APP.raid.damageDealt += actual;
 
     spawnFloat(
-      mob.x + (Math.random() - 0.5) * 18,
-      mob.y - mob.spec.size * 0.85,
+      mob.x + (Math.random() - 0.5) * 20,
+      mob.y - mob.liftY - mob.spec.size * 0.85,
       isCrit ? `CRIT -${actual}!` : `-${actual}`,
       colorOverride || (isCrit ? '#fbbf24' : '#fde68a'),
-      isCrit ? 1.24 : 1.0
+      isCrit ? 1.28 : 1.02
     );
 
     if (mob.hp <= 0) {
       mob.dying = true;
-      mob.deathTimer = 0.52;
+      mob.deathTimer = 0.56;
       mob.pose = 'defeat';
       ARENA.mobsDefeatedInWave += 1;
       ARENA.totalKills += 1;
       playSfx('kill');
-      spawnRing(mob.x, mob.y - mob.spec.size * 0.42, mob.spec.isBoss ? 92 : 52, '#fbbf24');
-      spawnBurst(mob.x, mob.y - mob.spec.size * 0.45, '#f59e0b', 16, 175);
-      spawnBurst(mob.x, mob.y - mob.spec.size * 0.45, '#ef4444', 10, 120);
-      spawnLifestealWisps(mob.x, mob.y, 8);
+      spawnRing(mob.x, mob.y - mob.spec.size * 0.42, mob.spec.isBoss ? 120 : 62, '#fbbf24', 1);
+      spawnBurst(mob.x, mob.y - mob.spec.size * 0.45, '#f59e0b', 18, 195);
+      spawnBurst(mob.x, mob.y - mob.spec.size * 0.45, '#ef4444', 12, 135);
+      spawnRockDebris(mob.x, mob.y - 14, mob.spec.isBoss ? 10 : 4, mob.spec.isBoss ? 1.3 : 0.75);
+      spawnLifestealWisps(mob.x, mob.y, 10);
       if (mob.spec.isBoss) {
-        triggerShake(10, 0.35);
-        spawnFloat(mob.x, mob.y - mob.spec.size - 12, 'WARLORD SLAIN!', '#fbbf24', 1.35);
+        ARENA.hitstop = Math.max(ARENA.hitstop, 0.08);
+        triggerFlash('#fde68a', 0.6);
+        triggerShake(16, 0.48, 4);
+        spawnRealityCrack(mob.x, mob.y - 70, -0.6, 220, '#fbbf24', 3, 1.4);
+        spawnRealityCrack(mob.x, mob.y - 70, -2.5, 200, '#ef4444', 2, 1.4);
+        spawnFloat(mob.x, mob.y - mob.spec.size - 16, 'WARLORD SHATTERED!', '#fef08a', 1.42);
       }
       return true;
     }
@@ -828,10 +1051,10 @@
     APP.raid.knightHp = Math.min(APP.raid.knightMaxHp, APP.raid.knightHp + rawHeal);
     const actual = APP.raid.knightHp - before;
     APP.raid.totalHealed += actual;
-    ARENA.healFlash = 0.36;
+    ARENA.healFlash = 0.38;
     spawnLifestealWisps(sourceX, sourceY, rawHeal);
     if (actual > 0) {
-      spawnFloat(DEMON_X, DEMON_BASE_Y - 96, `+${actual} HP`, '#4ade80', 1.08);
+      spawnFloat(DEMON_X, DEMON_BASE_Y - 102, `+${actual} HP`, '#4ade80', 1.1);
     }
     return actual;
   }
@@ -839,18 +1062,18 @@
   function damageDemonLord(dmg, attackerName) {
     if (!APP.raid.active) return;
     if (ARENA.zenMode) {
-      spawnRing(DEMON_X + 20, DEMON_BASE_Y, 54, '#60a5fa');
-      spawnFloat(DEMON_X, DEMON_BASE_Y - 82, 'ZEN WARD', '#93c5fd', 0.95);
+      spawnRing(DEMON_X + 20, DEMON_BASE_Y, 64, '#60a5fa', 1);
+      spawnFloat(DEMON_X, DEMON_BASE_Y - 86, 'ZEN WARD', '#93c5fd', 0.96);
       return;
     }
     APP.raid.knightHp = Math.max(0, APP.raid.knightHp - dmg);
     APP.raid.combo = 0;
-    ARENA.hurtFlash = 0.36;
-    ARENA.demon.recoil = 14;
-    triggerShake(9, 0.28);
+    ARENA.hurtFlash = 0.42;
+    ARENA.demon.recoil = 16;
+    triggerShake(10, 0.3, 2);
     playSfx('hurt');
-    spawnBurst(DEMON_X + 26, DEMON_BASE_Y, '#ef4444', 12, 140);
-    spawnFloat(DEMON_X, DEMON_BASE_Y - 92, `-${dmg} HP`, '#f87171', 1.15);
+    spawnBurst(DEMON_X + 26, DEMON_BASE_Y, '#ef4444', 14, 155);
+    spawnFloat(DEMON_X, DEMON_BASE_Y - 96, `-${dmg} HP`, '#f87171', 1.16);
     setBanner(`${attackerName} breached the barrier for -${dmg} HP!`);
     updateArenaHudDom();
 
@@ -859,7 +1082,7 @@
     }
   }
 
-  /* ---------- Demon Lord Spell Casts (Bolts, Spikes, Fireballs, Void Laser) ---------- */
+  /* ---------- World-Splitting Demon Lord Spell Casts ---------- */
   function fireKeystrokeBolt() {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
@@ -869,7 +1092,7 @@
     ARENA.demon.armKick[armIdx] = 1.0;
 
     const hand = getArmHandPosition(armIdx);
-    const chipDmg = 4 + Math.min(5, Math.floor(APP.raid.combo / 3));
+    const chipDmg = 4 + Math.min(6, Math.floor(APP.raid.combo / 2));
 
     ARENA.projectiles.push({
       kind: 'bolt',
@@ -877,113 +1100,186 @@
       y: hand.y,
       targetId: target.id,
       dmg: chipDmg,
-      radius: 5.5,
+      radius: 6,
       trail: [],
       life: 1.2
     });
+    spawnBurst(hand.x, hand.y, '#fde68a', 3, 75, 40);
     playSfx('key');
   }
 
+  // SPELL 1: TECTONIC RIFT (World-Splitting Ground Fissure + Giant Obsidian Pillars + Flying Boulders)
   function castGroundSpikes(dmg, isCrit, isAmbient = false) {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
 
     if (!isAmbient) {
       ARENA.demon.castType = 'spikes';
-      ARENA.demon.castTimer = 0.5;
-      ARENA.demon.castDuration = 0.5;
-      ARENA.demon.eyeFlare = 0.55;
+      ARENA.demon.castTimer = 0.62;
+      ARENA.demon.castDuration = 0.62;
+      ARENA.demon.eyeFlare = 0.78;
+      ARENA.dimmerTarget = Math.max(ARENA.dimmerTarget, isCrit ? 0.5 : 0.36);
+      ARENA.hitstop = Math.max(ARENA.hitstop, 0.035);
+      triggerFlash('#f87171', isCrit ? 0.42 : 0.25);
+      triggerShake(isCrit ? 15 : 11, 0.46, 8);
       playSfx('spikes');
-      triggerShake(isCrit ? 8 : 5, 0.24);
+      spawnStormBolt('#ef4444');
+      spawnGroundScar(MELEE_STOP_X + 180, 140, 'fissure');
+      spawnGroundScar(Math.min(VIRTUAL_W - 110, targets[0].x + 40), 165, 'fissure');
+
+      // Ripping magma wave racing down the entire arena floor
+      ARENA.riftWaves.push({
+        x: DEMON_X + 42,
+        vx: 1180,
+        age: 0,
+        dur: 0.68,
+        color: isCrit ? '#fde047' : '#f97316'
+      });
+
+      // Floor fracture lines radiating out
+      spawnRealityCrack(DEMON_X + 55, FLOOR_Y, 0.04, 420, '#f97316', 3, 1.1);
     }
 
-    const hitTargets = isAmbient ? targets.slice(0, 1) : targets.slice(0, 4);
-    const startX = Math.max(MELEE_STOP_X + 10, hitTargets[0].x - 24);
-    const spikeCount = isAmbient ? 2 : (isCrit ? 7 : 5);
+    const hitTargets = isAmbient ? targets.slice(0, 1) : targets.slice(0, 5);
+    const startX = Math.max(MELEE_STOP_X + 8, hitTargets[0].x - 32);
+    const spikeCount = isAmbient ? 2 : (isCrit ? 10 : 7);
 
     for (let i = 0; i < spikeCount; i++) {
       const targetMob = hitTargets[Math.min(i, hitTargets.length - 1)];
-      const sx = i < hitTargets.length ? targetMob.x + (Math.random() - 0.5) * 18 : startX + i * 74;
+      const sx = i < hitTargets.length
+        ? targetMob.x + (Math.random() - 0.5) * 18
+        : startX + (i - hitTargets.length + 1) * 76 + (Math.random() - 0.5) * 14;
+      const clampedX = Math.min(VIRTUAL_W - 22, Math.max(MELEE_STOP_X - 8, sx));
       ARENA.spikes.push({
-        x: Math.min(VIRTUAL_W - 26, Math.max(MELEE_STOP_X - 10, sx)),
-        y: FLOOR_Y + 6,
-        delay: i * 0.045,
+        x: clampedX,
+        y: FLOOR_Y + 8,
+        delay: i * 0.042,
         age: 0,
-        dur: 0.58,
-        maxH: isAmbient ? 68 : (isCrit ? 128 : 104) + Math.random() * 22,
-        width: isAmbient ? 20 : 28,
-        dmg: isAmbient ? dmg : Math.round(dmg * (i === 0 ? 1.0 : 0.72)),
+        dur: isAmbient ? 0.56 : 0.84,
+        maxH: isAmbient ? 72 : (isCrit ? 185 : 152) + Math.random() * 44,
+        width: isAmbient ? 22 : (isCrit ? 42 : 34) + Math.random() * 10,
+        dmg: isAmbient ? dmg : Math.round(dmg * (i === 0 ? 1.05 : 0.72)),
         isCrit,
+        isAmbient,
         struck: false
       });
     }
   }
 
+  // SPELL 2: APOCALYPTIC METEOR CATACLYSM (Sky Portals + Blazing Falling Meteors + Craters)
   function castFireballVolley(dmg, isCrit, isAmbient = false) {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
 
     if (!isAmbient) {
       ARENA.demon.castType = 'fireball';
-      ARENA.demon.castTimer = 0.54;
-      ARENA.demon.castDuration = 0.54;
-      ARENA.demon.eyeFlare = 0.68;
+      ARENA.demon.castTimer = 0.66;
+      ARENA.demon.castDuration = 0.66;
+      ARENA.demon.eyeFlare = 0.82;
+      ARENA.dimmerTarget = Math.max(ARENA.dimmerTarget, isCrit ? 0.52 : 0.38);
+      triggerFlash('#fb923c', isCrit ? 0.36 : 0.22);
+      triggerShake(isCrit ? 11 : 8, 0.36, 4);
       playSfx('fireball');
-      triggerShake(isCrit ? 7 : 4, 0.22);
+      spawnStormBolt('#fb923c');
     }
 
-    const orbCount = isAmbient ? 1 : (isCrit ? 5 : 3);
-    const perOrbDmg = isAmbient ? dmg : Math.max(12, Math.round((dmg * 1.18) / orbCount));
+    const orbCount = isAmbient ? 1 : (isCrit ? 6 : 4);
+    const perOrbDmg = isAmbient ? dmg : Math.max(14, Math.round((dmg * 1.28) / orbCount));
 
     for (let i = 0; i < orbCount; i++) {
-      const armIdx = 4 + (i % 4);
-      ARENA.demon.armKick[armIdx] = 1.0;
-      const hand = getArmHandPosition(armIdx);
       const mob = targets[i % targets.length];
-      ARENA.projectiles.push({
-        kind: 'fireball',
-        x: hand.x,
-        y: hand.y,
-        startX: hand.x,
-        startY: hand.y,
-        targetId: mob.id,
-        targetX: mob.x,
-        targetY: mob.y - mob.spec.size * 0.45,
-        t: -i * 0.06,
-        dur: 0.42 + i * 0.04,
-        arcH: 52 + (i % 3) * 26,
-        dmg: perOrbDmg,
-        splashR: isAmbient ? 45 : (isCrit ? 96 : 74),
-        isCrit,
-        radius: isAmbient ? 8 : (isCrit ? 14 : 11),
-        trail: []
-      });
+      const fromSky = !isAmbient && i >= 1; // 1st orb launches from Demon Lord's arms, rest tear straight from sky portals!
+
+      if (fromSky) {
+        const landX = Math.min(VIRTUAL_W - 42, Math.max(MELEE_STOP_X + 20, mob.x + (Math.random() - 0.5) * 90));
+        const portalX = Math.max(190, landX - 180 - Math.random() * 70);
+        const portalY = 26 + Math.random() * 34;
+        const delay = i * 0.085;
+
+        ARENA.portals.push({
+          x: portalX,
+          y: portalY,
+          r: isCrit ? 48 : 38,
+          age: -delay * 0.5,
+          dur: 0.72
+        });
+        if (i === 1 || i === 3) {
+          spawnRealityCrack(portalX, portalY, 0.25 + Math.random() * 0.2, 175, '#fb923c', 2, 1.0);
+        }
+
+        ARENA.projectiles.push({
+          kind: 'meteor',
+          x: portalX,
+          y: portalY,
+          startX: portalX,
+          startY: portalY,
+          targetId: mob.id,
+          targetX: landX,
+          targetY: FLOOR_Y + 4,
+          t: -delay,
+          dur: 0.36 + (i % 3) * 0.04,
+          dmg: perOrbDmg,
+          splashR: isCrit ? 115 : 92,
+          isCrit,
+          radius: isCrit ? 20 : 16,
+          trail: []
+        });
+      } else {
+        const armIdx = 4 + (i % 4);
+        ARENA.demon.armKick[armIdx] = 1.0;
+        const hand = getArmHandPosition(armIdx);
+        ARENA.projectiles.push({
+          kind: 'fireball',
+          x: hand.x,
+          y: hand.y,
+          startX: hand.x,
+          startY: hand.y,
+          targetId: mob.id,
+          targetX: mob.x,
+          targetY: mob.y - mob.spec.size * 0.45,
+          t: -i * 0.05,
+          dur: 0.38,
+          arcH: 60 + (i % 2) * 28,
+          dmg: perOrbDmg,
+          splashR: isAmbient ? 50 : (isCrit ? 110 : 86),
+          isCrit,
+          radius: isAmbient ? 9 : (isCrit ? 17 : 13),
+          trail: []
+        });
+      }
     }
   }
 
+  // SPELL 3: WORLD-SPLITTING VOID CLEAVE (Eclipse + Singularity Pull + Reality Fracture + Massive Beam + Horizon Scar)
   function castVoidLaser(dmg, isCrit) {
     ARENA.demon.castType = 'laser';
-    ARENA.demon.castTimer = 0.7;
-    ARENA.demon.castDuration = 0.7;
+    ARENA.demon.castTimer = 0.92;
+    ARENA.demon.castDuration = 0.92;
     ARENA.demon.eyeFlare = 1.0;
-    ARENA.hitstop = 0.06;
-    triggerShake(isCrit ? 13 : 9, 0.42);
+    ARENA.dimmerTarget = 0.72;
     playSfx('laser');
 
-    const beamY = DEMON_BASE_Y + 4;
+    const beamY = DEMON_BASE_Y + 2;
+    const originX = DEMON_X + 52;
+
+    // Dramatic branching sky & ground cracks anticipating the cleave
+    spawnRealityCrack(originX, beamY, -0.35, 340, '#fde047', 3, 1.5);
+    spawnRealityCrack(originX, beamY, 0.28, 320, '#ef4444', 2, 1.5);
+    spawnStormBolt('#fde047');
+
     ARENA.lasers.push({
-      x: DEMON_X + 46,
+      x: originX,
       y: beamY,
       age: 0,
-      chargeDur: 0.14,
-      fireDur: 0.46,
-      width: isCrit ? 48 : 34,
+      chargeDur: 0.21,
+      fireDur: 0.56,
+      width: isCrit ? 76 : 56,
       dmg,
       isCrit,
       hasHit: false
     });
 
-    spawnBurst(DEMON_X + 48, beamY, '#fbbf24', 18, 160);
+    spawnBurst(originX, beamY, '#fbbf24', 22, 190, 0);
   }
 
   /* ---------- Arm Kinematics (8 Articulated Eldritch Arms) ---------- */
@@ -1003,22 +1299,25 @@
     let a2 = a1 + Math.sin(t * 2.7 + slot.phase + 1.1) * 0.25;
 
     if (d.castType === 'spikes' && d.castTimer > 0) {
-      a1 += (slot.side > 0 ? 0.62 : -0.45) * castEnv;
-      a2 = (slot.side > 0 ? 1.05 : 2.1) * castEnv + a2 * (1 - castEnv);
+      // Violent downward earth-slam
+      a1 += (slot.side > 0 ? 0.72 : -0.52) * castEnv;
+      a2 = (slot.side > 0 ? 1.18 : 1.98) * castEnv + a2 * (1 - castEnv);
     } else if (d.castType === 'fireball' && d.castTimer > 0) {
+      // Raise skyward to tear open meteor portals
       const localIdx = idx % 4;
-      const forward = slot.side > 0 ? -0.28 + localIdx * 0.19 : -0.42;
-      a1 = a1 * (1 - castEnv * 0.68) + forward * (castEnv * 0.68);
-      a2 = a2 * (1 - castEnv * 0.85) + forward * 0.5 * (castEnv * 0.85);
+      const skyAng = slot.side > 0 ? -1.18 + localIdx * 0.22 : -1.96 - localIdx * 0.15;
+      a1 = a1 * (1 - castEnv * 0.75) + skyAng * (castEnv * 0.75);
+      a2 = (skyAng + (slot.side > 0 ? 0.22 : -0.2)) * (castEnv * 0.85) + a2 * (1 - castEnv * 0.85);
     } else if (d.castType === 'laser' && d.castTimer > 0) {
+      // Spread majestically outward channeling the void cleave
       const localIdx = idx % 4;
-      const spread = (localIdx - 1.5) * 0.34;
+      const spread = (localIdx - 1.5) * 0.42;
       const target = slot.side > 0 ? spread : Math.PI - spread;
-      a1 = a1 * (1 - castEnv * 0.84) + target * (castEnv * 0.84);
-      a2 = (slot.side > 0 ? spread * 0.3 : target) * castEnv + a2 * (1 - castEnv);
+      a1 = a1 * (1 - castEnv * 0.88) + target * (castEnv * 0.88);
+      a2 = (slot.side > 0 ? spread * 0.22 : target) * castEnv + a2 * (1 - castEnv);
     }
 
-    const kickOffset = kick * (slot.side > 0 ? 20 : 10);
+    const kickOffset = kick * (slot.side > 0 ? 22 : 11);
     const sx = cx + slot.sx;
     const sy = cy + slot.sy;
     const ex = sx + Math.cos(a1) * slot.len1;
@@ -1038,6 +1337,8 @@
   function updateArena(dt) {
     ARENA.time += dt;
 
+    // Smooth eclipse/flash decay runs even slightly during hitstop for crisp visual punch
+    ARENA.flashAlpha = Math.max(0, ARENA.flashAlpha - dt * 2.8);
     if (ARENA.hitstop > 0) {
       ARENA.hitstop = Math.max(0, ARENA.hitstop - dt);
       return;
@@ -1045,35 +1346,54 @@
 
     if (ARENA.shakeTime > 0) {
       ARENA.shakeTime = Math.max(0, ARENA.shakeTime - dt);
-      if (ARENA.shakeTime <= 0) ARENA.shakeMag = 0;
+      if (ARENA.shakeTime <= 0) {
+        ARENA.shakeMag = 0;
+        ARENA.shakeDirY = 0;
+      }
     }
-    if (ARENA.hurtFlash > 0) ARENA.hurtFlash = Math.max(0, ARENA.hurtFlash - dt);
-    if (ARENA.healFlash > 0) ARENA.healFlash = Math.max(0, ARENA.healFlash - dt);
+
+    ARENA.hurtFlash = Math.max(0, ARENA.hurtFlash - dt);
+    ARENA.healFlash = Math.max(0, ARENA.healFlash - dt);
+    ARENA.splitScar = Math.max(0, ARENA.splitScar - dt * 0.42);
+    ARENA.dimmer += (ARENA.dimmerTarget - ARENA.dimmer) * Math.min(1, dt * 8);
+    ARENA.dimmerTarget = Math.max(0, ARENA.dimmerTarget - dt * 1.15);
 
     const d = ARENA.demon;
-    d.haloAngle += dt * (0.55 + Math.min(2.4, APP.raid.combo * 0.16));
+    d.haloAngle += dt * (0.58 + Math.min(2.8, APP.raid.combo * 0.2));
     d.recoil = Math.max(0, d.recoil - dt * 55);
     if (d.castTimer > 0) {
       d.castTimer = Math.max(0, d.castTimer - dt);
       if (d.castTimer <= 0) d.castType = 'idle';
     }
-    d.eyeFlare = Math.max(0, d.eyeFlare - dt * 1.6);
+    d.eyeFlare = Math.max(0, d.eyeFlare - dt * 1.45);
     for (let i = 0; i < ARM_SLOTS.length; i++) {
       d.armKick[i] = Math.max(0, d.armKick[i] - dt * 5.2);
     }
 
-    // Ambient dark embers around Demon Lord
-    if (Math.random() < dt * 15) {
-      ARENA.particles.push({
-        x: DEMON_X + (Math.random() - 0.5) * 96,
-        y: FLOOR_Y - Math.random() * 148,
-        vx: (Math.random() - 0.5) * 20,
-        vy: -28 - Math.random() * 35,
-        r: 1.5 + Math.random() * 2.3,
+    // Dynamic storm atmosphere as combo ramps up
+    const stormIntensity = Math.min(1, APP.raid.combo / 6);
+    if (APP.raid.active && stormIntensity > 0.2) {
+      ARENA.stormTimer += dt;
+      const interval = 2.6 - stormIntensity * 1.5;
+      if (ARENA.stormTimer >= interval) {
+        ARENA.stormTimer = 0;
+        spawnStormBolt(stormIntensity > 0.65 ? '#fde047' : '#ef4444');
+      }
+    }
+
+    // Ambient dark embers & ash blowing diagonally across arena
+    if (Math.random() < dt * (15 + stormIntensity * 22)) {
+      const blown = Math.random() < stormIntensity * 0.65;
+      pushParticle({
+        x: blown ? VIRTUAL_W - Math.random() * 40 : DEMON_X + (Math.random() - 0.5) * 110,
+        y: blown ? Math.random() * FLOOR_Y : FLOOR_Y - Math.random() * 155,
+        vx: blown ? -220 - Math.random() * 140 : (Math.random() - 0.5) * 24,
+        vy: blown ? -15 + Math.random() * 35 : -30 - Math.random() * 42,
+        r: 1.4 + Math.random() * 2.4,
         color: Math.random() < 0.55 ? '#d4a656' : '#ef4444',
         life: 0.7 + Math.random() * 0.6,
         maxLife: 1.3,
-        gravity: -12
+        gravity: -10
       });
     }
 
@@ -1097,11 +1417,35 @@
       }
     }
 
-    // Update Mobs
+    // Tectonic Rift Waves racing along floor
+    for (let i = ARENA.riftWaves.length - 1; i >= 0; i--) {
+      const rw = ARENA.riftWaves[i];
+      rw.age += dt;
+      rw.x += rw.vx * dt;
+      if (Math.random() < 0.85 && rw.x < VIRTUAL_W) {
+        spawnRockDebris(rw.x, FLOOR_Y + 4, 1, 0.9);
+        pushParticle({
+          x: rw.x,
+          y: FLOOR_Y + 2,
+          vx: (Math.random() - 0.5) * 90,
+          vy: -130 - Math.random() * 140,
+          r: 3 + Math.random() * 3.5,
+          color: Math.random() < 0.5 ? '#f97316' : '#fde047',
+          life: 0.35,
+          maxLife: 0.35,
+          gravity: 260
+        });
+      }
+      if (rw.age >= rw.dur || rw.x > VIRTUAL_W + 40) ARENA.riftWaves.splice(i, 1);
+    }
+
+    // Update Mobs (marching, knockback, vertical knock-up, attacking, dying)
     for (let i = ARENA.mobs.length - 1; i >= 0; i--) {
       const m = ARENA.mobs[i];
       if (m.dying) {
         m.deathTimer -= dt;
+        m.liftY = Math.max(0, m.liftY - m.vy * dt);
+        m.vy += 420 * dt;
         if (m.deathTimer <= 0) ARENA.mobs.splice(i, 1);
         continue;
       }
@@ -1116,6 +1460,19 @@
         m.knockVel *= Math.pow(0.08, dt);
       } else {
         m.knockVel = 0;
+      }
+
+      // Vertical knock-up physics
+      if (m.liftY > 0 || m.vy < 0) {
+        m.liftY -= m.vy * dt;
+        m.vy += 760 * dt;
+        if (m.liftY <= 0) {
+          m.liftY = 0;
+          if (m.vy > 140) {
+            spawnBurst(m.x, m.y + 4, '#a8a29e', 4, 70, 180);
+          }
+          m.vy = 0;
+        }
       }
 
       if (m.attackAnim > 0) {
@@ -1142,7 +1499,7 @@
       }
     }
 
-    // Update Projectiles (Keystroke Arcane Bolts & Hellfire Fireballs)
+    // Update Projectiles (Keystroke Bolts, Arm Fireballs, & Sky-Rift Meteors)
     for (let i = ARENA.projectiles.length - 1; i >= 0; i--) {
       const p = ARENA.projectiles[i];
       if (p.kind === 'bolt') {
@@ -1153,47 +1510,56 @@
           continue;
         }
         const tx = target.x;
-        const ty = target.y - target.spec.size * 0.48;
+        const ty = target.y - target.liftY - target.spec.size * 0.48;
         const dx = tx - p.x;
         const dy = ty - p.y;
         const dist = Math.hypot(dx, dy) || 1;
-        const step = 900 * dt;
+        const step = 940 * dt;
         p.trail.push({ x: p.x, y: p.y });
-        if (p.trail.length > 6) p.trail.shift();
+        if (p.trail.length > 7) p.trail.shift();
 
         if (dist <= step + 14) {
-          damageMob(target, p.dmg, 8, false, '#e7c078');
-          spawnBurst(tx, ty, '#fbbf24', 5, 85);
+          damageMob(target, p.dmg, 8, false, '#e7c078', 0);
+          spawnBurst(tx, ty, '#fbbf24', 5, 95);
           ARENA.projectiles.splice(i, 1);
         } else {
           p.x += (dx / dist) * step;
           p.y += (dy / dist) * step;
         }
-      } else if (p.kind === 'fireball') {
+      } else if (p.kind === 'fireball' || p.kind === 'meteor') {
         p.t += dt / p.dur;
         if (p.t < 0) continue;
-        const target = ARENA.mobs.find((m) => m.id === p.targetId && !m.dying) || getAliveMobsSorted()[0];
-        if (target) {
-          p.targetX = target.x;
-          p.targetY = target.y - target.spec.size * 0.45;
-        }
-        const u = Math.min(1, p.t);
-        p.x = p.startX + (p.targetX - p.startX) * u;
-        p.y = p.startY + (p.targetY - p.startY) * u - Math.sin(u * Math.PI) * p.arcH;
-        p.trail.push({ x: p.x, y: p.y });
-        if (p.trail.length > 10) p.trail.shift();
 
-        if (Math.random() < 0.72) {
-          ARENA.particles.push({
-            x: p.x,
-            y: p.y,
-            vx: -30 + (Math.random() - 0.5) * 40,
-            vy: -15 + (Math.random() - 0.5) * 30,
-            r: 2.5 + Math.random() * 3,
-            color: Math.random() < 0.5 ? '#f97316' : '#fbbf24',
-            life: 0.24,
-            maxLife: 0.24,
-            gravity: -20
+        const u = Math.min(1, p.t);
+        if (p.kind === 'fireball') {
+          const target = ARENA.mobs.find((m) => m.id === p.targetId && !m.dying) || getAliveMobsSorted()[0];
+          if (target) {
+            p.targetX = target.x;
+            p.targetY = target.y - target.liftY - target.spec.size * 0.45;
+          }
+          p.x = p.startX + (p.targetX - p.startX) * u;
+          p.y = p.startY + (p.targetY - p.startY) * u - Math.sin(u * Math.PI) * p.arcH;
+        } else {
+          // Accelerating diagonal plunge from sky portal
+          const ease = u * u;
+          p.x = p.startX + (p.targetX - p.startX) * ease;
+          p.y = p.startY + (p.targetY - p.startY) * ease;
+        }
+
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > (p.kind === 'meteor' ? 14 : 10)) p.trail.shift();
+
+        if (Math.random() < 0.85) {
+          pushParticle({
+            x: p.x + (Math.random() - 0.5) * p.radius,
+            y: p.y + (Math.random() - 0.5) * p.radius,
+            vx: (Math.random() - 0.5) * 45,
+            vy: -35 - Math.random() * 25,
+            r: 2.5 + Math.random() * (p.kind === 'meteor' ? 5.5 : 3.2),
+            color: Math.random() < 0.35 ? '#3f3f46' : (Math.random() < 0.55 ? '#f97316' : '#fef08a'),
+            life: 0.32,
+            maxLife: 0.32,
+            gravity: -35
           });
         }
 
@@ -1203,14 +1569,22 @@
           liveMobs.forEach((m) => {
             const dMob = Math.abs(m.x - p.targetX);
             if (dMob <= p.splashR) {
-              const mult = dMob < 34 && !hitPrimary ? 1.0 : 0.62;
-              if (dMob < 34) hitPrimary = true;
-              damageMob(m, p.dmg * mult, 22, p.isCrit, '#fb923c');
+              const mult = dMob < 38 && !hitPrimary ? 1.0 : 0.65;
+              if (dMob < 38) hitPrimary = true;
+              damageMob(m, p.dmg * mult, 28, p.isCrit, '#fb923c', p.kind === 'meteor' ? 210 : 140);
             }
           });
-          spawnRing(p.targetX, p.targetY, p.splashR * 0.85, '#f97316');
-          spawnBurst(p.targetX, p.targetY, '#f97316', 16, 175);
-          spawnBurst(p.targetX, p.targetY, '#fde047', 10, 120);
+          playSfx('boom');
+          spawnGroundScar(p.targetX, p.kind === 'meteor' ? 68 : 48, 'crater');
+          spawnRing(p.targetX, Math.min(FLOOR_Y, p.targetY), p.splashR * 0.95, '#f97316', 0.35);
+          spawnRing(p.targetX, Math.min(FLOOR_Y, p.targetY), p.splashR * 0.72, '#fef08a', 1);
+          spawnBurst(p.targetX, p.targetY, '#f97316', p.kind === 'meteor' ? 22 : 16, 220);
+          spawnBurst(p.targetX, p.targetY, '#fde047', 12, 145);
+          spawnRockDebris(p.targetX, FLOOR_Y, p.kind === 'meteor' ? 8 : 4, p.isCrit ? 1.25 : 0.95);
+          if (p.kind === 'meteor') {
+            triggerShake(p.isCrit ? 12 : 8, 0.28, 4);
+            triggerFlash('#fed7aa', 0.22);
+          }
           ARENA.projectiles.splice(i, 1);
         }
       }
@@ -1226,34 +1600,121 @@
       s.age += dt;
       if (!s.struck && s.age >= 0.08) {
         s.struck = true;
-        spawnRing(s.x, FLOOR_Y, 38, '#ef4444');
-        spawnBurst(s.x, FLOOR_Y, '#dc2626', 8, 130);
-        spawnBurst(s.x, FLOOR_Y, '#d4a656', 6, 110);
+        spawnRing(s.x, FLOOR_Y, s.isAmbient ? 40 : 66, '#ef4444', 0.3);
+        spawnBurst(s.x, FLOOR_Y, '#dc2626', s.isAmbient ? 6 : 12, 165);
+        spawnBurst(s.x, FLOOR_Y, '#fbbf24', s.isAmbient ? 4 : 8, 130);
+        if (!s.isAmbient) {
+          spawnRockDebris(s.x, FLOOR_Y, s.isCrit ? 5 : 3, s.isCrit ? 1.25 : 1.0);
+        }
         getAliveMobsSorted().forEach((m) => {
-          if (Math.abs(m.x - s.x) <= 46) {
-            damageMob(m, s.dmg, 24, s.isCrit, '#f87171');
+          if (Math.abs(m.x - s.x) <= 52) {
+            damageMob(m, s.dmg, 26, s.isCrit, '#f87171', s.isAmbient ? 95 : 225);
           }
         });
       }
       if (s.age >= s.dur) ARENA.spikes.splice(i, 1);
     }
 
-    // Update Abyssal Void Lasers
+    // Update World-Splitting Void Lasers
     for (let i = ARENA.lasers.length - 1; i >= 0; i--) {
       const l = ARENA.lasers[i];
       l.age += dt;
+
+      // Singularity phase: pull ambient energy inward!
+      if (l.age < l.chargeDur) {
+        for (let k = 0; k < 2; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 55 + Math.random() * 55;
+          pushParticle({
+            x: l.x + Math.cos(ang) * dist,
+            y: l.y + Math.sin(ang) * dist,
+            vx: -Math.cos(ang) * 260,
+            vy: -Math.sin(ang) * 260,
+            r: 2.5 + Math.random() * 2.5,
+            color: k === 0 ? '#fde047' : '#ef4444',
+            life: 0.22,
+            maxLife: 0.22,
+            gravity: 0
+          });
+        }
+      }
+
       if (!l.hasHit && l.age >= l.chargeDur) {
         l.hasHit = true;
+        ARENA.hitstop = 0.075;
+        ARENA.splitScar = 1.0;
+        ARENA.splitScarY = l.y;
+        triggerFlash('#fef9c3', 0.72);
+        triggerShake(l.isCrit ? 22 : 16, 0.56, 6);
+
+        // Full-screen shattered reality cracks branching across sky and ground
+        spawnRealityCrack(l.x + 120, l.y - 10, -0.58, 290, '#fde047', 3, 1.6);
+        spawnRealityCrack(l.x + 320, l.y + 8, 0.42, 300, '#ef4444', 3, 1.6);
+        spawnRealityCrack(l.x + 560, l.y - 6, -0.32, 260, '#fef08a', 2, 1.5);
+        spawnGroundScar(l.x + 260, 190, 'fissure');
+        spawnGroundScar(l.x + 560, 210, 'fissure');
+        spawnRockDebris(l.x + 240, FLOOR_Y, 10, 1.35);
+        spawnRockDebris(l.x + 520, FLOOR_Y, 10, 1.35);
+        spawnRing(l.x + 14, l.y, 165, '#fde047', 1);
+
         getAliveMobsSorted().forEach((m) => {
-          damageMob(m, l.dmg, 36, l.isCrit, '#fbbf24');
-          spawnRing(m.x, m.y - m.spec.size * 0.45, 52, '#fde047');
-          spawnBurst(m.x, m.y - m.spec.size * 0.45, '#fde047', 10, 160);
+          damageMob(m, l.dmg, 48, l.isCrit, '#fef08a', 195);
+          spawnRing(m.x, m.y - m.spec.size * 0.45, 76, '#fde047', 1);
+          spawnBurst(m.x, m.y - m.spec.size * 0.45, '#fde047', 14, 210);
         });
       }
+
+      // Spray lightning sparks along the firing beam
+      if (l.age >= l.chargeDur && l.age < l.chargeDur + l.fireDur && Math.random() < 0.85) {
+        const bx = l.x + Math.random() * (VIRTUAL_W - l.x);
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        pushParticle({
+          x: bx,
+          y: l.y + dir * l.width * 0.35,
+          vx: (Math.random() - 0.3) * 140,
+          vy: dir * (160 + Math.random() * 190),
+          r: 2 + Math.random() * 3.5,
+          color: Math.random() < 0.5 ? '#fef08a' : '#ef4444',
+          life: 0.3,
+          maxLife: 0.3,
+          gravity: 120
+        });
+      }
+
       if (l.age >= l.chargeDur + l.fireDur) ARENA.lasers.splice(i, 1);
     }
 
-    // Update Shockwave Rings
+    // Update Sky Portals, Reality Cracks, Scars, Debris, Rings, Bolts, Wisps, Particles & Floats
+    for (let i = ARENA.portals.length - 1; i >= 0; i--) {
+      ARENA.portals[i].age += dt;
+      if (ARENA.portals[i].age >= ARENA.portals[i].dur) ARENA.portals.splice(i, 1);
+    }
+
+    for (let i = ARENA.skyCracks.length - 1; i >= 0; i--) {
+      ARENA.skyCracks[i].age += dt;
+      if (ARENA.skyCracks[i].age >= ARENA.skyCracks[i].dur) ARENA.skyCracks.splice(i, 1);
+    }
+
+    for (let i = ARENA.scars.length - 1; i >= 0; i--) {
+      ARENA.scars[i].age += dt;
+      if (ARENA.scars[i].age >= ARENA.scars[i].dur) ARENA.scars.splice(i, 1);
+    }
+
+    for (let i = ARENA.debris.length - 1; i >= 0; i--) {
+      const db = ARENA.debris[i];
+      db.life -= dt;
+      db.x += db.vx * dt;
+      db.y += db.vy * dt;
+      db.vy += 680 * dt;
+      db.rot += db.vrot * dt;
+      if (db.y >= FLOOR_Y + 8 && db.vy > 0) {
+        db.y = FLOOR_Y + 8;
+        db.vy *= -0.34;
+        db.vx *= 0.68;
+      }
+      if (db.life <= 0) ARENA.debris.splice(i, 1);
+    }
+
     for (let i = ARENA.rings.length - 1; i >= 0; i--) {
       const rg = ARENA.rings[i];
       rg.life -= dt;
@@ -1262,7 +1723,11 @@
       if (rg.life <= 0) ARENA.rings.splice(i, 1);
     }
 
-    // Update Lifesteal Wisps
+    for (let i = ARENA.bgBolts.length - 1; i >= 0; i--) {
+      ARENA.bgBolts[i].life -= dt;
+      if (ARENA.bgBolts[i].life <= 0) ARENA.bgBolts.splice(i, 1);
+    }
+
     for (let i = ARENA.wisps.length - 1; i >= 0; i--) {
       const w = ARENA.wisps[i];
       w.t += dt / w.dur;
@@ -1271,12 +1736,11 @@
       w.x = inv * inv * w.startX + 2 * inv * u * w.ctrlX + u * u * DEMON_X;
       w.y = inv * inv * w.startY + 2 * inv * u * w.ctrlY + u * u * DEMON_BASE_Y;
       if (w.t >= 1) {
-        spawnBurst(DEMON_X, DEMON_BASE_Y, '#4ade80', 5, 65);
+        spawnBurst(DEMON_X, DEMON_BASE_Y, '#4ade80', 5, 70);
         ARENA.wisps.splice(i, 1);
       }
     }
 
-    // Update Particles & Floats
     for (let i = ARENA.particles.length - 1; i >= 0; i--) {
       const pt = ARENA.particles[i];
       pt.life -= dt;
@@ -1290,7 +1754,7 @@
       const fl = ARENA.floats[i];
       fl.life -= dt;
       fl.y += fl.vy * dt;
-      fl.vy *= Math.pow(0.25, dt);
+      fl.vy *= Math.pow(0.22, dt);
       if (fl.life <= 0) ARENA.floats.splice(i, 1);
     }
 
@@ -1306,7 +1770,9 @@
         ARENA.mobsDefeatedInWave = 0;
         ARENA.spawnTimer = 0.6;
         playSfx('phase');
-        triggerShake(8, 0.3);
+        triggerFlash('#fde68a', 0.48);
+        triggerShake(12, 0.4, 4);
+        spawnStormBolt('#fde047');
         setBanner(`PHASE ${clearedPhase} CLEARED! +25 Gold · Phase ${APP.raid.phase} Crusade Approaches!`);
         showToast(`Phase ${clearedPhase} shattered! +25 Gold banked.`);
       } else {
@@ -1326,9 +1792,10 @@
     ctx.save();
     ctx.scale(dpr, dpr);
 
+    // Camera Shake (directional thump + high-frequency quake)
     if (ARENA.shakeTime > 0 && ARENA.shakeMag > 0) {
       const sx = (Math.random() - 0.5) * 2 * ARENA.shakeMag;
-      const sy = (Math.random() - 0.5) * 2 * ARENA.shakeMag;
+      const sy = (Math.random() - 0.5) * 2 * ARENA.shakeMag + (Math.random() < 0.5 ? -1 : 1) * ARENA.shakeDirY;
       ctx.translate(sx, sy);
     }
 
@@ -1350,22 +1817,54 @@
     }
 
     const veil = ctx.createLinearGradient(0, 0, VIRTUAL_W, 0);
-    veil.addColorStop(0, 'rgba(6, 8, 16, 0.74)');
+    veil.addColorStop(0, 'rgba(6, 8, 16, 0.76)');
     veil.addColorStop(0.35, 'rgba(8, 11, 20, 0.44)');
-    veil.addColorStop(1, 'rgba(6, 8, 16, 0.66)');
+    veil.addColorStop(1, 'rgba(6, 8, 16, 0.68)');
     ctx.fillStyle = veil;
     ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
 
+    // Background combo storm tint
+    const storm = Math.min(1, APP.raid.combo / 6);
+    if (storm > 0.1) {
+      const stormGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H * 0.7);
+      stormGrad.addColorStop(0, `rgba(127, 29, 29, ${storm * 0.42})`);
+      stormGrad.addColorStop(1, 'rgba(127, 29, 29, 0)');
+      ctx.fillStyle = stormGrad;
+      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H * 0.7);
+    }
+
+    // Eclipse dimming behind spells so world-splitting attacks pop dramatically
+    if (ARENA.dimmer > 0.01) {
+      ctx.fillStyle = `rgba(3, 2, 10, ${Math.min(0.76, ARENA.dimmer)})`;
+      ctx.fillRect(-30, -30, VIRTUAL_W + 60, VIRTUAL_H + 60);
+    }
+
+    // Background storm lightning forks
+    drawBackgroundBolts(ctx);
+
+    // Shattered sky reality fractures
+    drawRealityCracks(ctx);
+
+    // Persistent glowing horizon scar left behind by World-Split Void Laser
+    drawHorizonSplitScar(ctx);
+
+    // Sky-rift meteor portals
+    drawSkyPortals(ctx);
+
+    // Ground horizon shading
     const floorGrad = ctx.createLinearGradient(0, FLOOR_Y - 26, 0, VIRTUAL_H);
     floorGrad.addColorStop(0, 'rgba(10, 14, 24, 0)');
-    floorGrad.addColorStop(0.45, 'rgba(10, 14, 24, 0.68)');
-    floorGrad.addColorStop(1, 'rgba(6, 9, 16, 0.94)');
+    floorGrad.addColorStop(0.45, 'rgba(10, 14, 24, 0.72)');
+    floorGrad.addColorStop(1, 'rgba(6, 9, 16, 0.96)');
     ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, FLOOR_Y - 26, VIRTUAL_W, VIRTUAL_H - FLOOR_Y + 26);
+    ctx.fillRect(-20, FLOOR_Y - 26, VIRTUAL_W + 40, VIRTUAL_H - FLOOR_Y + 56);
+
+    // Persistent molten ground scars & craters
+    drawGroundScars(ctx);
 
     // Defensive rune barrier line
     ctx.save();
-    ctx.strokeStyle = ARENA.zenMode ? 'rgba(96, 165, 250, 0.5)' : 'rgba(212, 166, 86, 0.36)';
+    ctx.strokeStyle = ARENA.zenMode ? 'rgba(96, 165, 250, 0.52)' : 'rgba(212, 166, 86, 0.36)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 6]);
     ctx.beginPath();
@@ -1374,8 +1873,9 @@
     ctx.stroke();
     ctx.restore();
 
-    // 2. Ground Spikes
+    // 2. Tectonic Rift Spikes & Magma Wave
     drawGroundSpikes(ctx);
+    drawRiftWaves(ctx);
 
     // 3. Procedural 8-Armed Ancient Demon Lord
     drawAncientDemonLord(ctx);
@@ -1384,13 +1884,16 @@
     const sortedMobs = [...ARENA.mobs].sort((a, b) => a.y - b.y);
     sortedMobs.forEach((m) => drawMob(ctx, m));
 
-    // 5. Projectiles, Lasers, Rings, Wisps
+    // 5. Flying Shattered Rock Debris
+    drawDebris(ctx);
+
+    // 6. Projectiles, Void Cleave Laser, Shockwave Rings & Lifesteal Wisps
     drawProjectiles(ctx);
     drawVoidLasers(ctx);
     drawRings(ctx);
     drawLifestealWisps(ctx);
 
-    // 6. Particles
+    // 7. Particles
     ARENA.particles.forEach((pt) => {
       const alpha = Math.max(0, pt.life / pt.maxLife);
       ctx.save();
@@ -1402,7 +1905,7 @@
       ctx.restore();
     });
 
-    // 7. Floating Combat Text
+    // 8. Floating Combat Text
     ARENA.floats.forEach((fl) => {
       const alpha = Math.max(0, Math.min(1, (fl.life / fl.maxLife) * 1.4));
       ctx.save();
@@ -1410,24 +1913,197 @@
       ctx.font = `800 ${Math.round(16 * fl.scale)}px ui-monospace, Menlo, monospace`;
       ctx.textAlign = 'center';
       ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
       ctx.strokeText(fl.text, fl.x, fl.y);
       ctx.fillStyle = fl.color;
       ctx.fillText(fl.text, fl.x, fl.y);
       ctx.restore();
     });
 
-    // 8. Hurt / Heal Screen Flash
+    // 9. Impact Flash Frames & Edge Flashes
+    if (ARENA.flashAlpha > 0.01) {
+      ctx.fillStyle = ARENA.flashColor;
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.85, ARENA.flashAlpha);
+      ctx.fillRect(-30, -30, VIRTUAL_W + 60, VIRTUAL_H + 60);
+      ctx.restore();
+    }
     if (ARENA.hurtFlash > 0) {
-      ctx.fillStyle = `rgba(239, 68, 68, ${ARENA.hurtFlash * 0.4})`;
-      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+      ctx.fillStyle = `rgba(239, 68, 68, ${ARENA.hurtFlash * 0.42})`;
+      ctx.fillRect(-30, -30, VIRTUAL_W + 60, VIRTUAL_H + 60);
     }
     if (ARENA.healFlash > 0) {
       ctx.fillStyle = `rgba(74, 222, 128, ${ARENA.healFlash * 0.16})`;
-      ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+      ctx.fillRect(-30, -30, VIRTUAL_W + 60, VIRTUAL_H + 60);
     }
 
     ctx.restore();
+  }
+
+  /* ---------- Atmospheric & World-Split Renderers ---------- */
+  function drawBackgroundBolts(ctx) {
+    ARENA.bgBolts.forEach((b) => {
+      const alpha = Math.max(0, b.life / b.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 6 * alpha;
+      ctx.beginPath();
+      b.pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2 * alpha;
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  function drawRealityCracks(ctx) {
+    ARENA.skyCracks.forEach((cr) => {
+      const p = cr.age / cr.dur;
+      const alpha = p < 0.12 ? p / 0.12 : Math.max(0, 1 - (p - 0.12) / 0.88);
+      const widthScale = p < 0.2 ? 1.3 : Math.max(0.25, 1 - p * 0.7);
+      const drawStroke = (pts, lw) => {
+        if (!pts.length) return;
+        ctx.beginPath();
+        pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        // Glowing outer energy fracture
+        ctx.strokeStyle = cr.color;
+        ctx.lineWidth = lw * 2.5 * widthScale;
+        ctx.lineJoin = 'miter';
+        ctx.stroke();
+        // Pitch-black dimensional void tear inside
+        ctx.strokeStyle = '#040208';
+        ctx.lineWidth = lw * 0.9 * widthScale;
+        ctx.stroke();
+      };
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      drawStroke(cr.main, 3.6);
+      cr.subPaths.forEach((sp) => drawStroke(sp, 2.0));
+      ctx.restore();
+    });
+  }
+
+  function drawHorizonSplitScar(ctx) {
+    if (ARENA.splitScar <= 0.02) return;
+    const a = ARENA.splitScar;
+    const y = ARENA.splitScarY;
+    ctx.save();
+    ctx.globalAlpha = a * 0.85;
+    const h = 3 + a * 18;
+    const g = ctx.createLinearGradient(0, y - h, 0, y + h);
+    g.addColorStop(0, 'rgba(239, 68, 68, 0)');
+    g.addColorStop(0.5, 'rgba(254, 240, 138, 0.9)');
+    g.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(DEMON_X + 46, y - h, VIRTUAL_W - DEMON_X, h * 2);
+
+    ctx.fillStyle = '#05020a';
+    ctx.fillRect(DEMON_X + 46, y - Math.max(1, h * 0.25), VIRTUAL_W - DEMON_X, Math.max(2, h * 0.5));
+    ctx.restore();
+  }
+
+  function drawSkyPortals(ctx) {
+    ARENA.portals.forEach((pr) => {
+      if (pr.age < 0) return;
+      const p = pr.age / pr.dur;
+      const scale = p < 0.18 ? p / 0.18 : (p > 0.72 ? Math.max(0, 1 - (p - 0.72) / 0.28) : 1);
+      const rx = pr.r * scale;
+      const ry = pr.r * 0.36 * scale;
+      if (rx < 2) return;
+
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.rotate(-0.18);
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, rx * 1.4);
+      g.addColorStop(0, '#fef08a');
+      g.addColorStop(0.35, '#f97316');
+      g.addColorStop(0.7, 'rgba(153, 27, 27, 0.75)');
+      g.addColorStop(1, 'rgba(153, 27, 27, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 1.4, ry * 2.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#08020f';
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  function drawGroundScars(ctx) {
+    ARENA.scars.forEach((sc) => {
+      const fade = Math.max(0, 1 - sc.age / sc.dur);
+      ctx.save();
+      ctx.globalAlpha = fade * 0.85;
+
+      // Glowing molten core
+      const g = ctx.createRadialGradient(sc.x, FLOOR_Y + 6, 4, sc.x, FLOOR_Y + 6, sc.width * 0.8);
+      g.addColorStop(0, sc.kind === 'crater' ? 'rgba(249, 115, 22, 0.78)' : 'rgba(239, 68, 68, 0.65)');
+      g.addColorStop(0.5, 'rgba(15, 5, 10, 0.82)');
+      g.addColorStop(1, 'rgba(15, 5, 10, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(sc.x, FLOOR_Y + 6, sc.width * 0.8, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cracked ground seams
+      ctx.strokeStyle = sc.kind === 'crater' ? '#fb923c' : '#fde047';
+      ctx.lineWidth = 1.6;
+      sc.cracks.forEach((c) => {
+        ctx.beginPath();
+        ctx.moveTo(c.x1, c.y1);
+        ctx.lineTo(c.x2, c.y2);
+        ctx.stroke();
+      });
+      ctx.restore();
+    });
+  }
+
+  function drawRiftWaves(ctx) {
+    ARENA.riftWaves.forEach((rw) => {
+      const fade = Math.max(0, 1 - rw.age / rw.dur);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      const g = ctx.createLinearGradient(rw.x - 160, FLOOR_Y, rw.x + 20, FLOOR_Y);
+      g.addColorStop(0, 'rgba(239, 68, 68, 0)');
+      g.addColorStop(0.75, rw.color);
+      g.addColorStop(1, '#ffffff');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 8 * fade + 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.max(DEMON_X + 35, rw.x - 180), FLOOR_Y + 5);
+      ctx.lineTo(rw.x, FLOOR_Y + 5);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  function drawDebris(ctx) {
+    ARENA.debris.forEach((db) => {
+      const alpha = Math.max(0, Math.min(1, db.life * 1.4));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(db.x, db.y);
+      ctx.rotate(db.rot);
+      ctx.fillStyle = db.glow ? '#291518' : '#18131d';
+      ctx.strokeStyle = db.glow ? '#f97316' : '#57534e';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      db.pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
   }
 
   /* ---------- Procedural 8-Armed Ancient Demon Lord Renderer ---------- */
@@ -1436,7 +2112,6 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Outer eldritch shadow limb
     ctx.strokeStyle = isBack ? '#1a1024' : '#281836';
     ctx.lineWidth = isBack ? 10.5 : 12.5;
     ctx.beginPath();
@@ -1445,8 +2120,7 @@
     ctx.lineTo(pose.hx, pose.hy);
     ctx.stroke();
 
-    // Inner obsidian sheen
-    ctx.strokeStyle = isBack ? '#3d2552' : '#563166';
+    ctx.strokeStyle = pose.glow > 0.35 ? '#991b1b' : (isBack ? '#3d2552' : '#563166');
     ctx.lineWidth = isBack ? 4 : 5;
     ctx.beginPath();
     ctx.moveTo(pose.sx, pose.sy);
@@ -1454,34 +2128,31 @@
     ctx.lineTo(pose.hx, pose.hy);
     ctx.stroke();
 
-    // Shoulder / Elbow golden rune rings
     ctx.fillStyle = pose.glow > 0.25 ? '#fde047' : '#d4a656';
     ctx.beginPath();
     ctx.arc(pose.sx, pose.sy, isBack ? 3.5 : 4.5, 0, Math.PI * 2);
     ctx.arc(pose.ex, pose.ey, isBack ? 4 : 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing arcane palm sigil
-    const handR = (isBack ? 6 : 7.5) + pose.glow * 5;
-    const grad = ctx.createRadialGradient(pose.hx, pose.hy, 1, pose.hx, pose.hy, handR * 2.1);
+    const handR = (isBack ? 6 : 7.5) + pose.glow * 6;
+    const grad = ctx.createRadialGradient(pose.hx, pose.hy, 1, pose.hx, pose.hy, handR * 2.2);
     grad.addColorStop(0, pose.glow > 0.2 ? '#fef08a' : '#fbbf24');
-    grad.addColorStop(0.45, pose.glow > 0.2 ? 'rgba(239, 68, 68, 0.85)' : 'rgba(185, 28, 28, 0.52)');
+    grad.addColorStop(0.45, pose.glow > 0.2 ? 'rgba(239, 68, 68, 0.9)' : 'rgba(185, 28, 28, 0.55)');
     grad.addColorStop(1, 'rgba(185, 28, 28, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(pose.hx, pose.hy, handR * 2.1, 0, Math.PI * 2);
+    ctx.arc(pose.hx, pose.hy, handR * 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Clawed eldritch fingertips
-    ctx.strokeStyle = '#e7c078';
+    ctx.strokeStyle = pose.glow > 0.25 ? '#fef08a' : '#e7c078';
     ctx.lineWidth = 1.7;
     const baseAng = Math.atan2(pose.hy - pose.ey, pose.hx - pose.ex);
     [-0.48, 0, 0.48].forEach((offset) => {
       ctx.beginPath();
       ctx.moveTo(pose.hx, pose.hy);
       ctx.lineTo(
-        pose.hx + Math.cos(baseAng + offset) * (isBack ? 9 : 11.5),
-        pose.hy + Math.sin(baseAng + offset) * (isBack ? 9 : 11.5)
+        pose.hx + Math.cos(baseAng + offset) * (isBack ? 9 : 12),
+        pose.hy + Math.sin(baseAng + offset) * (isBack ? 9 : 12)
       );
       ctx.stroke();
     });
@@ -1495,53 +2166,73 @@
     const bobY = Math.sin(t * 2.2) * 7;
     const cx = d.x - d.recoil;
     const cy = d.y + bobY;
+    const comboPower = Math.min(1, APP.raid.combo / 6);
 
     // Ground levitation shadow
     ctx.save();
     const shadowScale = 1 - (bobY + 7) * 0.012;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
     ctx.beginPath();
-    ctx.ellipse(cx, FLOOR_Y + 6, 58 * shadowScale, 13 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, FLOOR_Y + 6, 62 * shadowScale, 14 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Abyssal aura
+    // Expanding sovereign aura
     ctx.save();
-    const auraR = 96 + Math.sin(t * 3.1) * 8 + d.eyeFlare * 30;
-    const aura = ctx.createRadialGradient(cx, cy - 6, 12, cx, cy - 6, auraR);
-    aura.addColorStop(0, d.castType === 'laser' ? 'rgba(251, 191, 36, 0.48)' : 'rgba(185, 28, 28, 0.36)');
-    aura.addColorStop(0.55, 'rgba(88, 28, 135, 0.24)');
+    const auraR = 98 + comboPower * 28 + Math.sin(t * 3.1) * 9 + d.eyeFlare * 42;
+    const aura = ctx.createRadialGradient(cx, cy - 8, 12, cx, cy - 8, auraR);
+    aura.addColorStop(0, d.castType === 'laser' ? 'rgba(254, 240, 138, 0.55)' : 'rgba(220, 38, 38, 0.42)');
+    aura.addColorStop(0.55, 'rgba(88, 28, 135, 0.28)');
     aura.addColorStop(1, 'rgba(15, 23, 42, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(cx, cy - 6, auraR, 0, Math.PI * 2);
+    ctx.arc(cx, cy - 8, auraR, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Rotating Ancient Runic Twin Halo
+    // Triple Counter-Rotating Ancient Runic Halos
     ctx.save();
     ctx.translate(cx, cy - 26);
+
+    ctx.save();
     ctx.rotate(d.haloAngle);
-    ctx.strokeStyle = 'rgba(212, 166, 86, 0.58)';
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.65)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, 58, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.48)';
-    ctx.setLineDash([7, 7]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 72, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       ctx.fillStyle = i % 2 === 0 ? '#fde68a' : '#f87171';
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 58, Math.sin(a) * 58, 2.8, 0, Math.PI * 2);
+      ctx.arc(Math.cos(a) * 58, Math.sin(a) * 58, 3.0 + comboPower * 1.2, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-d.haloAngle * 0.72);
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.52)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 74, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Orbiting obsidian rune shards
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      ctx.save();
+      ctx.translate(Math.cos(a) * 74, Math.sin(a) * 74);
+      ctx.rotate(a + Math.PI / 4);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(-3.2, -3.2, 6.4, 6.4);
+      ctx.restore();
+    }
+    ctx.restore();
+
     ctx.restore();
 
     // Rear 4 Ancient Arms
@@ -1551,26 +2242,26 @@
 
     // Flowing Shadow Mantle & Tattered Void Tendrils
     ctx.save();
-    const cloakGrad = ctx.createLinearGradient(cx, cy - 45, cx, cy + 96);
+    const cloakGrad = ctx.createLinearGradient(cx, cy - 45, cx, cy + 98);
     cloakGrad.addColorStop(0, '#170f24');
     cloakGrad.addColorStop(0.65, '#1e1029');
     cloakGrad.addColorStop(1, 'rgba(11, 15, 23, 0.05)');
     ctx.fillStyle = cloakGrad;
     ctx.beginPath();
     ctx.moveTo(cx - 34, cy - 36);
-    ctx.quadraticCurveTo(cx - 50, cy + 28, cx - 44 + Math.sin(t * 3) * 8, cy + 92);
-    ctx.lineTo(cx - 18 + Math.sin(t * 3.4 + 1) * 7, cy + 78);
-    ctx.lineTo(cx + Math.sin(t * 2.8 + 2) * 7, cy + 96);
-    ctx.lineTo(cx + 22 + Math.sin(t * 3.6 + 3) * 6, cy + 76);
-    ctx.lineTo(cx + 42 + Math.sin(t * 3.1 + 4) * 8, cy + 88);
-    ctx.quadraticCurveTo(cx + 46, cy + 24, cx + 34, cy - 36);
+    ctx.quadraticCurveTo(cx - 52, cy + 28, cx - 44 + Math.sin(t * 3) * 9, cy + 94);
+    ctx.lineTo(cx - 18 + Math.sin(t * 3.4 + 1) * 7, cy + 80);
+    ctx.lineTo(cx + Math.sin(t * 2.8 + 2) * 8, cy + 98);
+    ctx.lineTo(cx + 22 + Math.sin(t * 3.6 + 3) * 6, cy + 78);
+    ctx.lineTo(cx + 42 + Math.sin(t * 3.1 + 4) * 9, cy + 90);
+    ctx.quadraticCurveTo(cx + 48, cy + 24, cx + 34, cy - 36);
     ctx.closePath();
     ctx.fill();
 
-    // Regal Ancient Armored Torso & Pauldron Trim
+    // Armored Torso with glowing molten veins
     ctx.fillStyle = '#120d1c';
-    ctx.strokeStyle = '#d4a656';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = d.eyeFlare > 0.4 ? '#fef08a' : '#d4a656';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(cx - 30, cy - 44);
     ctx.lineTo(cx + 30, cy - 44);
@@ -1581,18 +2272,18 @@
     ctx.fill();
     ctx.stroke();
 
-    // Pulsing Abyssal Core Gem in Chest
-    const coreR = 10 + Math.sin(t * 4.5) * 2 + d.eyeFlare * 5;
-    const coreGrad = ctx.createRadialGradient(cx, cy - 10, 1, cx, cy - 10, coreR * 2);
-    coreGrad.addColorStop(0, '#fef08a');
+    // Pulsing Abyssal Core Gem
+    const coreR = 11 + comboPower * 3 + Math.sin(t * 4.5) * 2 + d.eyeFlare * 6;
+    const coreGrad = ctx.createRadialGradient(cx, cy - 10, 1, cx, cy - 10, coreR * 2.1);
+    coreGrad.addColorStop(0, '#fef9c3');
     coreGrad.addColorStop(0.4, '#ef4444');
     coreGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(cx, cy - 10, coreR * 2, 0, Math.PI * 2);
+    ctx.arc(cx, cy - 10, coreR * 2.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ancient Hooded Head & Sweeping Obsidian Horns
+    // Head & Sweeping Obsidian Horns
     ctx.fillStyle = '#0d0914';
     ctx.strokeStyle = '#d4a656';
     ctx.lineWidth = 2;
@@ -1607,27 +2298,27 @@
     [-1, 1].forEach((dir) => {
       ctx.beginPath();
       ctx.moveTo(cx + dir * 14, cy - 72);
-      ctx.quadraticCurveTo(cx + dir * 36, cy - 92, cx + dir * 28, cy - 115);
-      ctx.quadraticCurveTo(cx + dir * 20, cy - 94, cx + dir * 7, cy - 78);
+      ctx.quadraticCurveTo(cx + dir * 38, cy - 94, cx + dir * 29, cy - 118);
+      ctx.quadraticCurveTo(cx + dir * 20, cy - 95, cx + dir * 7, cy - 78);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     });
 
-    // Floating Golden Crown Shard
-    const crownBob = Math.sin(t * 4) * 2.5;
+    // Floating Golden Sovereign Crown Shard
+    const crownBob = Math.sin(t * 4) * 2.8;
     ctx.fillStyle = '#fde68a';
     ctx.beginPath();
-    ctx.moveTo(cx, cy - 99 + crownBob);
-    ctx.lineTo(cx + 6, cy - 86 + crownBob);
-    ctx.lineTo(cx, cy - 81 + crownBob);
-    ctx.lineTo(cx - 6, cy - 86 + crownBob);
+    ctx.moveTo(cx, cy - 102 + crownBob);
+    ctx.lineTo(cx + 6.5, cy - 88 + crownBob);
+    ctx.lineTo(cx, cy - 82 + crownBob);
+    ctx.lineTo(cx - 6.5, cy - 88 + crownBob);
     ctx.closePath();
     ctx.fill();
 
     // Three Glowing Sovereign Eyes
     ctx.shadowColor = '#fbbf24';
-    ctx.shadowBlur = 10 + d.eyeFlare * 12;
+    ctx.shadowBlur = 12 + d.eyeFlare * 16;
     ctx.fillStyle = d.eyeFlare > 0.35 ? '#fef08a' : '#f87171';
     ctx.beginPath();
     ctx.ellipse(cx - 6, cy - 58, 4.5, 2.2, 0.25, 0, Math.PI * 2);
@@ -1635,7 +2326,7 @@
     ctx.fill();
     ctx.fillStyle = '#fde047';
     ctx.beginPath();
-    ctx.ellipse(cx + 1, cy - 68, 2.6 + d.eyeFlare * 2, 4 + d.eyeFlare * 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 1, cy - 68, 2.8 + d.eyeFlare * 2.2, 4.2 + d.eyeFlare * 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -1645,7 +2336,7 @@
     }
   }
 
-  /* ---------- Marching PNG Mob Renderer (Aspect-Safe + Safari-Safe Hit Flash) ---------- */
+  /* ---------- Marching PNG Mob Renderer (Aspect-Safe + Knock-Up + Safari-Safe Flash) ---------- */
   function drawMob(ctx, m) {
     const poseKey = `${m.spec.prefix}_${m.pose}`;
     const idleKey = `${m.spec.prefix}_idle`;
@@ -1655,26 +2346,26 @@
       : (ARENA.images[idleKey]?.complete && ARENA.images[idleKey]?.naturalWidth > 0 ? ARENA.images[idleKey] : null);
     const drawable = sprite || rawImg;
 
-    const bob = m.dying ? 0 : Math.abs(Math.sin(m.walkPhase)) * m.spec.bobAmp;
-    const tilt = m.dying ? 0.35 : Math.sin(m.walkPhase) * 0.06;
+    const bob = m.dying || m.liftY > 2 ? 0 : Math.abs(Math.sin(m.walkPhase)) * m.spec.bobAmp;
+    const tilt = m.dying ? 0.38 : (m.liftY > 2 ? 0.22 : Math.sin(m.walkPhase) * 0.06);
     const drawX = m.x + m.lungeX;
-    const drawY = m.y - bob;
+    const drawY = m.y - bob - m.liftY;
     const size = m.spec.size;
 
     ctx.save();
     if (m.dying) {
-      ctx.globalAlpha = Math.max(0, m.deathTimer / 0.52);
+      ctx.globalAlpha = Math.max(0, m.deathTimer / 0.56);
     }
 
-    // Contact ground shadow
-    const shScale = Math.max(0.65, 1 - bob * 0.03);
+    // Ground contact shadow stays pinned to floor & shrinks as mob flies up
+    const shScale = Math.max(0.45, 1 - (bob + m.liftY) * 0.012);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
     ctx.beginPath();
     ctx.ellipse(drawX, m.y + 4, size * 0.34 * shScale, 8 * shScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (m.spec.isBoss && !m.dying) {
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.68)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.ellipse(drawX, m.y + 4, size * 0.44, 11, 0, 0, Math.PI * 2);
@@ -1684,9 +2375,7 @@
     ctx.save();
     ctx.translate(drawX, drawY - size * 0.46);
     ctx.rotate(tilt);
-    if (m.hitFlash > 0) {
-      ctx.scale(1.08, 0.92);
-    }
+    if (m.hitFlash > 0) ctx.scale(1.09, 0.91);
     if (m.spec.flipX) ctx.scale(-1, 1);
 
     if (drawable) {
@@ -1697,11 +2386,10 @@
       const drawH = ratio >= 1 ? size / ratio : size;
       ctx.drawImage(drawable, -drawW / 2, -drawH / 2, drawW, drawH);
 
-      // Safari-safe additive impact flash (no expensive ctx.filter)
       if (m.hitFlash > 0) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = Math.min(0.8, m.hitFlash * 3.2);
+        ctx.globalAlpha = Math.min(0.85, m.hitFlash * 3.5);
         ctx.drawImage(drawable, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.restore();
       }
@@ -1718,7 +2406,7 @@
     ctx.restore();
 
     if (!m.dying) {
-      const barW = m.spec.isBoss ? 88 : 54;
+      const barW = m.spec.isBoss ? 92 : 54;
       const barH = m.spec.isBoss ? 7 : 5;
       const bx = drawX - barW / 2;
       const by = drawY - size - 6;
@@ -1746,7 +2434,7 @@
       if (s.delay > 0) return;
       const p = s.age / s.dur;
       let hFrac = 1;
-      if (p < 0.16) hFrac = p / 0.16;
+      if (p < 0.14) hFrac = p / 0.14;
       else if (p > 0.65) hFrac = Math.max(0, 1 - (p - 0.65) / 0.35);
 
       const h = s.maxH * hFrac;
@@ -1756,32 +2444,55 @@
       ctx.save();
       ctx.globalAlpha = p > 0.7 ? Math.max(0, 1 - (p - 0.7) / 0.3) : 1;
 
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+      // Vertical dust / magma pillar glow at eruption
+      if (p < 0.32 && !s.isAmbient) {
+        const colGrad = ctx.createLinearGradient(s.x, s.y - h * 1.4, s.x, s.y);
+        colGrad.addColorStop(0, 'rgba(254, 240, 138, 0)');
+        colGrad.addColorStop(1, 'rgba(239, 68, 68, 0.42)');
+        ctx.fillStyle = colGrad;
+        ctx.fillRect(s.x - w * 0.72, s.y - h * 1.35, w * 1.44, h * 1.35);
+      }
+
+      // Ground fissure glow
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.68)';
       ctx.beginPath();
-      ctx.ellipse(s.x, s.y, w * 0.9, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(s.x, s.y, w * 1.05, 6, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Main obsidian-magma spike
       const grad = ctx.createLinearGradient(s.x, s.y - h, s.x, s.y);
-      grad.addColorStop(0, s.isCrit ? '#fef08a' : '#f87171');
-      grad.addColorStop(0.35, '#991b1b');
-      grad.addColorStop(1, '#181024');
+      grad.addColorStop(0, s.isCrit ? '#fef9c3' : '#fca5a5');
+      grad.addColorStop(0.28, '#dc2626');
+      grad.addColorStop(0.68, '#3b0c14');
+      grad.addColorStop(1, '#120816');
       ctx.fillStyle = grad;
-      ctx.strokeStyle = s.isCrit ? '#fbbf24' : '#ef4444';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = s.isCrit ? '#fde047' : '#f97316';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(s.x - w / 2, s.y);
-      ctx.lineTo(s.x - w * 0.16, s.y - h * 0.65);
+      ctx.moveTo(s.x - w * 0.56, s.y);
+      ctx.lineTo(s.x - w * 0.2, s.y - h * 0.65);
       ctx.lineTo(s.x, s.y - h);
-      ctx.lineTo(s.x + w * 0.22, s.y - h * 0.58);
-      ctx.lineTo(s.x + w / 2, s.y);
+      ctx.lineTo(s.x + w * 0.24, s.y - h * 0.56);
+      ctx.lineTo(s.x + w * 0.56, s.y);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
+      // Molten spine vein down the center of the pillar
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(s.x + w * 0.2, s.y);
-      ctx.lineTo(s.x + w * 0.68, s.y - h * 0.48);
-      ctx.lineTo(s.x + w * 0.72, s.y);
+      ctx.moveTo(s.x, s.y - h * 0.92);
+      ctx.lineTo(s.x - 2, s.y - h * 0.48);
+      ctx.lineTo(s.x + 2, s.y - 4);
+      ctx.stroke();
+
+      // Flanking shard
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(s.x + w * 0.22, s.y);
+      ctx.lineTo(s.x + w * 0.78, s.y - h * 0.52);
+      ctx.lineTo(s.x + w * 0.8, s.y);
       ctx.closePath();
       ctx.fill();
 
@@ -1791,15 +2502,17 @@
 
   function drawProjectiles(ctx) {
     ARENA.projectiles.forEach((p) => {
-      if (p.kind === 'fireball' && p.t < 0) return;
+      if ((p.kind === 'fireball' || p.kind === 'meteor') && p.t < 0) return;
       ctx.save();
+
+      // Fiery trail ribbon
       if (p.trail.length > 1) {
         for (let i = 0; i < p.trail.length - 1; i++) {
           const frac = (i + 1) / p.trail.length;
-          ctx.strokeStyle = p.kind === 'fireball'
-            ? `rgba(249, 115, 22, ${frac * 0.72})`
-            : `rgba(231, 192, 120, ${frac * 0.68})`;
-          ctx.lineWidth = p.radius * frac * 1.4;
+          ctx.strokeStyle = p.kind === 'bolt'
+            ? `rgba(231, 192, 120, ${frac * 0.72})`
+            : `rgba(249, 115, 22, ${frac * 0.82})`;
+          ctx.lineWidth = p.radius * frac * (p.kind === 'meteor' ? 1.8 : 1.4);
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(p.trail[i].x, p.trail[i].y);
@@ -1807,9 +2520,16 @@
           ctx.stroke();
         }
       }
+
       const r = p.radius;
-      const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 2.1);
-      if (p.kind === 'fireball') {
+      const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 2.3);
+      if (p.kind === 'meteor') {
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.28, '#fef08a');
+        g.addColorStop(0.58, '#f97316');
+        g.addColorStop(0.85, 'rgba(185, 28, 28, 0.75)');
+        g.addColorStop(1, 'rgba(185, 28, 28, 0)');
+      } else if (p.kind === 'fireball') {
         g.addColorStop(0, '#fef9c3');
         g.addColorStop(0.4, '#f97316');
         g.addColorStop(0.75, 'rgba(220, 38, 38, 0.72)');
@@ -1821,8 +2541,19 @@
       }
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 2.1, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, r * 2.3, 0, Math.PI * 2);
       ctx.fill();
+
+      // Solid molten core for meteors
+      if (p.kind === 'meteor') {
+        ctx.fillStyle = '#291518';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     });
   }
@@ -1831,52 +2562,85 @@
     ARENA.lasers.forEach((l) => {
       ctx.save();
       if (l.age < l.chargeDur) {
+        // Collapsing Black-Hole Singularity Charge
         const p = l.age / l.chargeDur;
-        const r = 36 * (1 - p * 0.55);
-        ctx.strokeStyle = '#fde047';
+        const outerR = 64 * (1 - p * 0.45);
+        const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, outerR);
+        g.addColorStop(0, '#000000');
+        g.addColorStop(0.32, '#09030f');
+        g.addColorStop(0.58, '#fde047');
+        g.addColorStop(0.82, 'rgba(239, 68, 68, 0.72)');
+        g.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(l.x, l.y, outerR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fef08a';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(l.x, l.y, r, 0, Math.PI * 2);
+        ctx.arc(l.x, l.y, 26 + Math.sin(p * Math.PI * 6) * 4, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.65)';
+
+        // Targeting horizon rift line
+        ctx.strokeStyle = `rgba(254, 240, 138, ${p * 0.75})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 8]);
         ctx.beginPath();
-        ctx.arc(l.x, l.y, 10 + p * 10, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(l.x, l.y);
+        ctx.lineTo(VIRTUAL_W, l.y);
+        ctx.stroke();
         ctx.restore();
         return;
       }
 
       const fireAge = l.age - l.chargeDur;
       const fade = Math.max(0, 1 - fireAge / l.fireDur);
-      const beamH = l.width * (0.65 + fade * 0.6);
+      const beamH = l.width * (0.58 + fade * 0.72);
 
-      ctx.globalAlpha = fade * 0.75;
+      // Wide outer atmospheric scorch halo
+      ctx.globalAlpha = fade * 0.65;
       ctx.fillStyle = l.isCrit ? '#f59e0b' : '#dc2626';
-      ctx.fillRect(l.x, l.y - beamH * 0.9, VIRTUAL_W - l.x, beamH * 1.8);
+      ctx.fillRect(l.x, l.y - beamH * 1.15, VIRTUAL_W - l.x + 20, beamH * 2.3);
 
-      ctx.globalAlpha = Math.min(1, fade * 1.2);
-      ctx.fillStyle = '#090710';
-      ctx.fillRect(l.x, l.y - beamH * 0.42, VIRTUAL_W - l.x, beamH * 0.84);
+      // Crimson edge shear
+      ctx.globalAlpha = fade * 0.92;
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(l.x, l.y - beamH * 0.68, VIRTUAL_W - l.x + 20, beamH * 1.36);
 
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(l.x, l.y - beamH * 0.16, VIRTUAL_W - l.x, beamH * 0.32);
+      // Pitch-black abyssal void slice center
+      ctx.globalAlpha = Math.min(1, fade * 1.25);
+      ctx.fillStyle = '#05020a';
+      ctx.fillRect(l.x, l.y - beamH * 0.44, VIRTUAL_W - l.x + 20, beamH * 0.88);
 
-      ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(l.x, l.y);
-      for (let bx = l.x + 28; bx < VIRTUAL_W; bx += 36) {
-        ctx.lineTo(bx, l.y + (Math.random() - 0.5) * beamH * 1.5);
+      // Incandescent world-splitting plasma filament
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(l.x, l.y - beamH * 0.14, VIRTUAL_W - l.x + 20, beamH * 0.28);
+
+      // Dual helical crackling lightning ribbons
+      for (let strand = 0; strand < 2; strand++) {
+        ctx.strokeStyle = strand === 0 ? '#fde047' : '#ffffff';
+        ctx.lineWidth = strand === 0 ? 3.2 : 1.8;
+        ctx.beginPath();
+        for (let bx = l.x; bx <= VIRTUAL_W + 20; bx += 22) {
+          const wave = Math.sin(bx * 0.045 - ARENA.time * 42 + strand * Math.PI) * beamH * 0.72;
+          const jitter = (Math.random() - 0.5) * 14;
+          const py = l.y + wave + jitter;
+          if (bx === l.x) ctx.moveTo(bx, py);
+          else ctx.lineTo(bx, py);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
 
-      const flare = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, beamH * 1.5);
+      // Colossal origin flare burst
+      const flare = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, beamH * 1.9);
       flare.addColorStop(0, '#ffffff');
-      flare.addColorStop(0.4, '#fbbf24');
+      flare.addColorStop(0.35, '#fef08a');
+      flare.addColorStop(0.65, 'rgba(239, 68, 68, 0.8)');
       flare.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = flare;
       ctx.beginPath();
-      ctx.arc(l.x, l.y, beamH * 1.5, 0, Math.PI * 2);
+      ctx.arc(l.x, l.y, beamH * 1.9, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
@@ -1887,11 +2651,11 @@
     ARENA.rings.forEach((rg) => {
       const alpha = Math.max(0, rg.life / rg.maxLife);
       ctx.save();
-      ctx.globalAlpha = alpha * 0.85;
+      ctx.globalAlpha = alpha * 0.9;
       ctx.strokeStyle = rg.color;
-      ctx.lineWidth = 3 * alpha + 1;
+      ctx.lineWidth = 4 * alpha + 1;
       ctx.beginPath();
-      ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+      ctx.ellipse(rg.x, rg.y, rg.r, rg.r * rg.flatY, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     });
@@ -1900,13 +2664,13 @@
   function drawLifestealWisps(ctx) {
     ARENA.wisps.forEach((w) => {
       ctx.save();
-      const g = ctx.createRadialGradient(w.x, w.y, 1, w.x, w.y, 13);
+      const g = ctx.createRadialGradient(w.x, w.y, 1, w.x, w.y, 14);
       g.addColorStop(0, '#dcfce7');
       g.addColorStop(0.45, '#4ade80');
       g.addColorStop(1, 'rgba(34, 197, 94, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(w.x, w.y, 13, 0, Math.PI * 2);
+      ctx.arc(w.x, w.y, 14, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     });
@@ -1954,7 +2718,7 @@
     if (comboEl) comboEl.textContent = `Combo x${APP.raid.combo}`;
     if (critEl) critEl.textContent = `Crits: +${APP.raid.critCoinsEarned} Gold`;
 
-    if (APP.raid.active) {
+    if (APP.raid.active && typeof updateRaidWpmOnly === 'function') {
       updateRaidWpmOnly();
     }
   }
@@ -1967,7 +2731,14 @@
     updateArena(dt);
     drawArena();
 
-    if (APP.raid.active || ARENA.particles.length > 0 || ARENA.lasers.length > 0 || ARENA.rings.length > 0) {
+    if (
+      APP.raid.active ||
+      ARENA.particles.length > 0 ||
+      ARENA.lasers.length > 0 ||
+      ARENA.rings.length > 0 ||
+      ARENA.debris.length > 0 ||
+      ARENA.skyCracks.length > 0
+    ) {
       ARENA.rafId = requestAnimationFrame(loop);
     } else {
       ARENA.rafId = null;
@@ -1989,8 +2760,88 @@
     }
   }
 
-  /* ---------- Override Global Barracks Combat Functions ---------- */
+  /* ---------- Override Legacy app.js Barracks Hooks Safely ---------- */
   window.stopRaidLoop = stopCanvasLoop;
+  window.updateRaidHud = updateArenaHudDom;
+  window.setCombatSprites = function () {};
+  window.triggerEnemyAttack = function () {};
+
+  // Show any extra typed characters past target.length in red so nothing fails invisibly
+  window.renderRaidPhraseDisplay = function renderSafeRaidPhraseDisplay(typed) {
+    const target = APP.raid.currentPhrase?.text || '';
+    let html = '';
+    for (let i = 0; i < target.length; i++) {
+      const ch = escapeHtml(target[i]);
+      if (i < typed.length) {
+        const cls = normalizeRaidChar(typed[i]) === normalizeRaidChar(target[i]) ? 'char-correct' : 'char-wrong';
+        html += `<span class="${cls}">${ch}</span>`;
+      } else if (i === typed.length) {
+        html += `<span class="char-current">${ch}</span>`;
+      } else {
+        html += `<span class="char-pending">${ch}</span>`;
+      }
+    }
+    if (typed.length > target.length) {
+      html += `<span class="char-wrong">${escapeHtml(typed.slice(target.length))}</span>`;
+    }
+    const el = document.getElementById('raidPhraseDisplay');
+    if (el) el.innerHTML = html;
+  };
+
+  window.loadNextRaidPhrase = function loadSafeRaidPhrase() {
+    if (!APP.raid.pool.length) {
+      const subjFilter = document.getElementById('raidSubjectFilter').value;
+      const all = getAllRaidWords().filter((p) => p && typeof p.text === 'string' && p.text.trim().length > 0);
+      let refill = all.filter((p) => {
+        const matchSubj = subjFilter === 'ALL' || p.subjectId === subjFilter;
+        const matchDiff = APP.raid.tier?.difficulties?.includes(p.difficulty);
+        return matchSubj && matchDiff;
+      });
+      if (refill.length < 3) {
+        refill = all.filter((p) => subjFilter === 'ALL' || p.subjectId === subjFilter);
+      }
+      APP.raid.pool = shuffleArray(refill.length ? refill : all);
+    }
+
+    const next = APP.raid.pool.pop();
+    if (!next) return;
+
+    APP.raid.currentPhrase = {
+      ...next,
+      text: String(next.text || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim()
+    };
+    APP.raid.phraseHadMistake = false;
+    APP.raid.prevInputLen = 0;
+
+    const p = APP.raid.currentPhrase;
+    const metaEl = document.getElementById('raidPhraseMeta');
+    const hintEl = document.getElementById('raidPhraseDamageHint');
+    if (metaEl) {
+      metaEl.textContent = `${p.subjectId} · ${(p.difficulty || 'medium').toUpperCase()} · ${p.baseDamage || 15} BASE DMG`;
+    }
+    if (hintEl) {
+      hintEl.textContent =
+        p.critBonusCoins > 0 || p.difficulty === 'hard' || p.difficulty === 'boss'
+          ? `Clean type = CRITICAL (+${p.critBonusCoins || 2} Gold & World-Split Laser)`
+          : 'Every clean phrase unleashes Tectonic Spikes, Meteors, or Void Lasers';
+    }
+
+    const input = document.getElementById('raidTypingInput');
+    if (input) {
+      input.value = '';
+      if (!input.dataset.jkEnterBound) {
+        input.dataset.jkEnterBound = '1';
+        input.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' || !APP.raid.active || !APP.raid.currentPhrase) return;
+          e.preventDefault();
+          if (normalizeRaidText(input.value) === normalizeRaidText(APP.raid.currentPhrase.text)) {
+            unleashDemonLordSpell();
+          }
+        });
+      }
+    }
+    renderRaidPhraseDisplay('');
+  };
 
   window.startRaid = function startAncientDemonLordRaid(tierId) {
     upgradeBarracksDom();
@@ -1998,7 +2849,7 @@
     if (!tierCfg) return;
 
     const subjFilter = document.getElementById('raidSubjectFilter').value;
-    const all = getAllRaidWords();
+    const all = getAllRaidWords().filter((p) => p && typeof p.text === 'string' && p.text.trim().length > 0);
     if (!all.length) {
       showToast('No Barracks phrases available. Add or bulk import phrases first.');
       return;
@@ -2049,10 +2900,16 @@
     ARENA.projectiles = [];
     ARENA.spikes = [];
     ARENA.lasers = [];
+    ARENA.portals = [];
+    ARENA.skyCracks = [];
+    ARENA.scars = [];
+    ARENA.debris = [];
     ARENA.rings = [];
+    ARENA.bgBolts = [];
     ARENA.particles = [];
     ARENA.floats = [];
     ARENA.wisps = [];
+    ARENA.riftWaves = [];
     ARENA.spawnQueue = buildWaveQueue(tierCfg, 1);
     ARENA.totalWaveMobs = ARENA.spawnQueue.length;
     ARENA.mobsDefeatedInWave = 0;
@@ -2060,9 +2917,15 @@
     ARENA.spellRotation = 0;
     ARENA.spawnTimer = 0.25;
     ARENA.passiveTimer = 0;
+    ARENA.stormTimer = 0;
     ARENA.shakeMag = 0;
     ARENA.shakeTime = 0;
+    ARENA.shakeDirY = 0;
     ARENA.hitstop = 0;
+    ARENA.dimmer = 0;
+    ARENA.dimmerTarget = 0;
+    ARENA.flashAlpha = 0;
+    ARENA.splitScar = 0;
     ARENA.hurtFlash = 0;
     ARENA.healFlash = 0;
     ARENA.lastTs = 0;
@@ -2082,8 +2945,8 @@
 
     setBanner(
       APP.raid.isEndless
-        ? 'Endless Crusade begun! Type to rain Spikes, Fireballs & Void Lasers!'
-        : 'Mobs advancing! Type legal phrases to unleash ancient magic.'
+        ? 'Endless Crusade begun! Type to shatter earth & sky!'
+        : 'Mobs advancing! Type legal phrases to unleash cataclysmic magic.'
     );
 
     const input = document.getElementById('raidTypingInput');
@@ -2100,13 +2963,16 @@
 
   window.handleRaidTyping = function handleAncientDemonLordTyping(e) {
     if (!APP.raid.active || !APP.raid.currentPhrase) return;
+    if (e && e._jkRaidHandled) return;
+    if (e) e._jkRaidHandled = true;
+
     const typed = e.target.value;
     const target = APP.raid.currentPhrase.text;
 
     if (typed.length > APP.raid.prevInputLen) {
       const idx = typed.length - 1;
       APP.raid.totalTypedChars += 1;
-      if (idx < target.length && typed[idx].toLowerCase() === target[idx].toLowerCase()) {
+      if (idx < target.length && normalizeRaidChar(typed[idx]) === normalizeRaidChar(target[idx])) {
         APP.raid.correctTypedChars += 1;
         fireKeystrokeBolt();
       } else {
@@ -2119,25 +2985,26 @@
     renderRaidPhraseDisplay(typed);
     updateArenaHudDom();
 
-    if (typed.length === target.length && typed.toLowerCase() === target.toLowerCase()) {
+    if (target.trim().length > 0 && normalizeRaidText(typed) === normalizeRaidText(target)) {
       unleashDemonLordSpell();
     }
   };
 
   function unleashDemonLordSpell() {
     const p = APP.raid.currentPhrase;
+    if (!p) return;
     APP.raid.combo += 1;
     APP.raid.hitsLanded += 1;
 
-    const comboBonus = Math.min(24, APP.raid.combo * 2);
-    let dmg = (p.baseDamage || 20) + comboBonus;
+    const comboBonus = Math.min(26, APP.raid.combo * 2);
+    let dmg = (p.baseDamage || 22) + comboBonus;
     const isCritEligible = p.critBonusCoins > 0 || p.difficulty === 'hard' || p.difficulty === 'boss';
     const isCrit = !APP.raid.phraseHadMistake && isCritEligible;
 
     let critCoins = 0;
     if (isCrit) {
       critCoins = p.critBonusCoins || APP.config.rewards.raidCritPhraseBonus || 2;
-      dmg = Math.round(dmg * 1.35);
+      dmg = Math.round(dmg * 1.38);
       APP.raid.critCoinsEarned += critCoins;
     }
 
@@ -2162,13 +3029,13 @@
     let spellName = '';
     if (isCrit || p.difficulty === 'hard' || p.difficulty === 'boss' || APP.raid.combo % 3 === 0) {
       castVoidLaser(dmg, isCrit);
-      spellName = isCrit ? `ABYSSAL VOID LASER CRIT (+${critCoins} Gold)` : 'ABYSSAL VOID LASER';
+      spellName = isCrit ? `WORLD-SPLIT LASER CRIT (+${critCoins} Gold)` : 'WORLD-SPLIT VOID LASER';
     } else if (ARENA.spellRotation % 2 === 0) {
       castGroundSpikes(dmg, isCrit, false);
-      spellName = 'OBSIDIAN GROUND SPIKES';
+      spellName = 'TECTONIC RIFT';
     } else {
       castFireballVolley(dmg, isCrit, false);
-      spellName = 'HELLFIRE VOLLEY';
+      spellName = 'METEOR CATACLYSM';
     }
     ARENA.spellRotation += 1;
 
@@ -2177,9 +3044,11 @@
     loadNextRaidPhrase();
   }
 
+  window.triggerKnightStrike = unleashDemonLordSpell;
+
   window.finishRaid = async function finishAncientDemonLordRaid(victory, retreated = false) {
     if (!APP.raid.active && !victory && !retreated) return;
-    const finalWpm = updateRaidWpmOnly();
+    const finalWpm = typeof updateRaidWpmOnly === 'function' ? updateRaidWpmOnly() : 0;
     APP.raid.active = false;
     document.getElementById('raidTypingInput').disabled = true;
 
