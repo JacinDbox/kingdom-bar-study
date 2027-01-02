@@ -7,7 +7,7 @@ const STATE_KEY = 'player_state_v1';
 const ART_CACHE_NAME = 'juriskeep-v5-art';
 
 const OFFLINE_ART_ASSETS = [
-  './icons/icon-512.png',
+  './icon/icon-512.png',
   './sprites/bg_village_courtyard.jpeg',
   './sprites/bg_raid_arena.jpeg',
   './sprites/vfx_sword_slash.png',
@@ -185,13 +185,20 @@ const APP = {
   quiz: {
     active: false,
     items: [],
+    responses: [],
     index: 0,
     answeredCurrent: false,
+    graded: false,
     sessionCoins: 0,
     correctCount: 0,
     essaysDone: 0,
+    startedAt: 0,
+    elapsedSeconds: 0,
     timerSecondsLeft: 0,
-    timerInterval: null
+    timerInterval: null,
+    advanceTimeout: null,
+    reviewFilter: 'missed',
+    isRetakeMissed: false
   },
   endless: {
     active: false,
@@ -1313,35 +1320,246 @@ function updateQuizAvailableCount() {
   document.getElementById('btnStartQuiz').disabled = count === 0;
 }
 
+function injectArenaExamStyles() {
+  if (document.getElementById('arenaExamReviewStyles')) return;
+  const style = document.createElement('style');
+  style.id = 'arenaExamReviewStyles';
+  style.textContent = `
+    .choice-btn.selected {
+      background: var(--gold-soft);
+      border-color: var(--gold-bright);
+      color: var(--text);
+      box-shadow: 0 0 0 1px rgba(231, 192, 120, 0.45);
+    }
+    .exam-verdict-banner {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 9px;
+      border: 1px solid var(--border-gold);
+      background: var(--bg-input);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .exam-verdict-banner.pass {
+      border-color: rgba(34, 197, 94, 0.5);
+      background: rgba(34, 197, 94, 0.08);
+    }
+    .exam-verdict-banner.borderline {
+      border-color: var(--border-gold);
+      background: rgba(212, 166, 86, 0.09);
+    }
+    .exam-verdict-banner.fail {
+      border-color: rgba(239, 68, 68, 0.5);
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .exam-diag-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .exam-diag-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 14px 16px;
+    }
+    .exam-diag-card h4 {
+      margin: 0 0 10px;
+      font-family: var(--font-serif);
+      font-size: 0.84rem;
+      letter-spacing: 0.07em;
+      color: var(--gold-bright);
+    }
+    .diag-row {
+      margin-bottom: 10px;
+    }
+    .diag-row:last-child {
+      margin-bottom: 0;
+    }
+    .diag-row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.81rem;
+      margin-bottom: 4px;
+    }
+    .diag-bar-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+    .diag-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+    .diag-bar-fill.strong { background: linear-gradient(90deg, #16a34a, #4ade80); }
+    .diag-bar-fill.mid { background: linear-gradient(90deg, #d4a656, #fde68a); }
+    .diag-bar-fill.weak { background: linear-gradient(90deg, #b91c1c, #f87171); }
+    .weak-topic-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .weak-topic-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 0.81rem;
+    }
+    .review-section {
+      margin-top: 18px;
+    }
+    .review-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .review-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .review-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .review-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border-strong);
+      border-radius: 9px;
+      padding: 14px 16px;
+    }
+    .review-card.is-wrong {
+      border-left-color: var(--red);
+      background: rgba(239, 68, 68, 0.05);
+    }
+    .review-card.is-correct {
+      border-left-color: var(--green);
+      background: rgba(34, 197, 94, 0.05);
+    }
+    .review-card.is-essay {
+      border-left-color: var(--gold);
+      background: rgba(212, 166, 86, 0.05);
+    }
+    .review-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .review-prompt {
+      font-family: var(--font-serif);
+      font-size: 0.98rem;
+      line-height: 1.55;
+      margin: 0 0 10px;
+      color: var(--text);
+    }
+    .review-answer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .review-ans-box {
+      padding: 9px 11px;
+      border-radius: 7px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .review-ans-box.yours-wrong {
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.09);
+    }
+    .review-ans-box.yours-correct,
+    .review-ans-box.expected {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.09);
+    }
+    .review-ans-label {
+      display: block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 function stopQuizTimer() {
   if (APP.quiz.timerInterval) {
     clearInterval(APP.quiz.timerInterval);
     APP.quiz.timerInterval = null;
   }
+  if (APP.quiz.advanceTimeout) {
+    clearTimeout(APP.quiz.advanceTimeout);
+    APP.quiz.advanceTimeout = null;
+  }
 }
 
-function startQuizSession() {
-  const pool = shuffleArray(getFilteredQuizPool());
+function startQuizSession(customItems = null, isRetakeMissed = false) {
+  injectArenaExamStyles();
+  const pool = Array.isArray(customItems) && customItems.length
+    ? shuffleArray(customItems)
+    : shuffleArray(getFilteredQuizPool());
+
   if (!pool.length) {
     showToast('No questions match that filter. Add or bulk import items in Master Vault.');
     return;
   }
 
   const countSel = document.getElementById('quizCountFilter').value;
-  const items = countSel === 'ALL' ? pool : pool.slice(0, Number(countSel));
-  const timerMins = Number(document.getElementById('quizTimerFilter').value);
+  const items = Array.isArray(customItems) && customItems.length
+    ? pool
+    : (countSel === 'ALL' ? pool : pool.slice(0, Number(countSel)));
+  const timerMins = isRetakeMissed ? 0 : Number(document.getElementById('quizTimerFilter').value);
 
   stopQuizTimer();
   APP.quiz = {
     active: true,
     items,
+    responses: [],
     index: 0,
     answeredCurrent: false,
+    graded: false,
     sessionCoins: 0,
     correctCount: 0,
     essaysDone: 0,
+    startedAt: Date.now(),
+    elapsedSeconds: 0,
     timerSecondsLeft: timerMins * 60,
-    timerInterval: null
+    timerInterval: null,
+    advanceTimeout: null,
+    reviewFilter: 'missed',
+    isRetakeMissed
   };
 
   document.getElementById('quizSetupCard').classList.add('hidden');
@@ -1357,7 +1575,7 @@ function startQuizSession() {
       timerPill.textContent = formatHMS(APP.quiz.timerSecondsLeft);
       if (APP.quiz.timerSecondsLeft <= 0) {
         stopQuizTimer();
-        showToast('Time is up! Finishing examination.');
+        showToast('Time is up! Grading examination…');
         finishQuizSession();
       }
     }, 1000);
@@ -1379,14 +1597,29 @@ function renderQuestionBadges(q) {
   `;
 }
 
+function advanceQuizQuestion(responseRecord) {
+  if (!APP.quiz.active) return;
+  APP.quiz.responses[APP.quiz.index] = responseRecord;
+  const isLast = APP.quiz.index >= APP.quiz.items.length - 1;
+  if (isLast) {
+    finishQuizSession();
+  } else {
+    APP.quiz.index += 1;
+    renderQuizQuestion();
+  }
+}
+
 function renderQuizQuestion() {
   const q = APP.quiz.items[APP.quiz.index];
   APP.quiz.answeredCurrent = false;
 
   const total = APP.quiz.items.length;
+  const answeredSoFar = APP.quiz.responses.filter(Boolean).length;
+  const isLast = APP.quiz.index >= total - 1;
+
   document.getElementById('quizProgressLabel').textContent = `Question ${APP.quiz.index + 1} of ${total}`;
-  document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} Gold`;
-  document.getElementById('quizProgressBar').style.width = `${(APP.quiz.index / total) * 100}%`;
+  document.getElementById('quizScorePill').textContent = `${APP.quiz.isRetakeMissed ? 'Missed Drill' : 'Exam Mode'} · ${answeredSoFar} / ${total}`;
+  document.getElementById('quizProgressBar').style.width = `${((APP.quiz.index + 1) / total) * 100}%`;
 
   document.getElementById('quizMetaRow').innerHTML = renderQuestionBadges(q);
   document.getElementById('quizPrompt').textContent = q.prompt;
@@ -1396,45 +1629,513 @@ function renderQuizQuestion() {
   feedback.innerHTML = '';
 
   const actions = document.getElementById('quizActionRow');
-  actions.innerHTML = '';
+  actions.innerHTML = `
+    <button type="button" id="btnQuizSkip" class="btn btn-ghost btn-sm">${isLast ? 'Skip &amp; Finish Exam' : 'Skip Question →'}</button>
+  `;
+  document.getElementById('btnQuizSkip').addEventListener('click', () => {
+    if (APP.quiz.answeredCurrent || !APP.quiz.active) return;
+    APP.quiz.answeredCurrent = true;
+    advanceQuizQuestion({
+      index: APP.quiz.index,
+      q,
+      userAnswer: null,
+      isCorrect: false,
+      skipped: true,
+      earned: 0,
+      essayBonusClaimed: false
+    });
+  });
 
   renderQuestionInputUI({
     q,
     container: document.getElementById('quizInputArea'),
     feedbackEl: feedback,
     mode: 'quiz',
-    onComplete: () => {
-      const isLast = APP.quiz.index >= APP.quiz.items.length - 1;
-      actions.innerHTML = `<button id="btnQuizNext" class="btn btn-gold">${isLast ? 'Finish & View Summary' : 'Next Question →'}</button>`;
-      document.getElementById('btnQuizNext').addEventListener('click', () => {
-        if (isLast) finishQuizSession();
-        else {
-          APP.quiz.index += 1;
-          renderQuizQuestion();
-        }
-      });
+    onComplete: (record) => {
+      advanceQuizQuestion(record);
     }
   });
 }
 
-function finishQuizSession() {
+async function finishQuizSession() {
   stopQuizTimer();
   APP.quiz.active = false;
+  APP.quiz.elapsedSeconds = Math.max(1, Math.round((Date.now() - (APP.quiz.startedAt || Date.now())) / 1000));
+
+  // Ensure every item in the exam has a response entry (e.g., if timer ran out mid-exam)
+  for (let i = 0; i < APP.quiz.items.length; i++) {
+    if (!APP.quiz.responses[i]) {
+      APP.quiz.responses[i] = {
+        index: i,
+        q: APP.quiz.items[i],
+        userAnswer: null,
+        isCorrect: false,
+        skipped: true,
+        earned: 0,
+        essayBonusClaimed: false
+      };
+    }
+  }
+
+  // Grade & award Gold once for the entire non-endless exam session
+  if (!APP.quiz.graded) {
+    APP.quiz.graded = true;
+    const rewards = APP.config.rewards;
+    let totalCoins = 0;
+    let correctCount = 0;
+    let essaysDone = 0;
+
+    for (const r of APP.quiz.responses) {
+      if (r.skipped) {
+        r.earned = 0;
+        continue;
+      }
+      if (r.q.type === 'mcq') {
+        APP.state.quizStats.answered += 1;
+        if (r.isCorrect) {
+          APP.state.quizStats.correct += 1;
+          correctCount += 1;
+          r.earned = rewards.mcqCorrect || 10;
+        } else {
+          r.earned = rewards.mcqParticipation || 2;
+        }
+        totalCoins += r.earned;
+      } else if (r.q.type === 'identification') {
+        APP.state.quizStats.answered += 1;
+        if (r.isCorrect) {
+          APP.state.quizStats.correct += 1;
+          correctCount += 1;
+          r.earned = rewards.identificationCorrect || 20;
+        } else {
+          r.earned = rewards.mcqParticipation || 2;
+        }
+        totalCoins += r.earned;
+      } else if (r.q.type === 'bar_essay') {
+        APP.state.quizStats.answered += 1;
+        APP.state.quizStats.essaysCompleted += 1;
+        essaysDone += 1;
+        r.earned = rewards.barEssayCompleted || 75;
+        totalCoins += r.earned;
+      }
+    }
+
+    APP.quiz.correctCount = correctCount;
+    APP.quiz.essaysDone = essaysDone;
+    APP.quiz.sessionCoins = totalCoins;
+    APP.state.coins += totalCoins;
+    await saveState();
+  }
+
+  const objectiveResponses = APP.quiz.responses.filter((r) => r.q.type !== 'bar_essay');
+  const missedCount = objectiveResponses.filter((r) => !r.isCorrect).length;
+  APP.quiz.reviewFilter = missedCount > 0 ? 'missed' : 'all';
+
   document.getElementById('quizRunnerCard').classList.add('hidden');
   document.getElementById('quizSummaryCard').classList.remove('hidden');
 
-  const total = APP.quiz.items.length;
-  document.getElementById('quizSummaryStats').innerHTML = `
-    <div class="kpi-card"><div class="kpi-label">COMPLETED</div><div class="kpi-value">${total}</div></div>
-    <div class="kpi-card"><div class="kpi-label">MCQ / ID CORRECT</div><div class="kpi-value">${APP.quiz.correctCount}</div></div>
-    <div class="kpi-card"><div class="kpi-label">ALAC ESSAYS</div><div class="kpi-value">${APP.quiz.essaysDone}</div></div>
-    <div class="kpi-card"><div class="kpi-label">GOLD EARNED</div><div class="kpi-value">+${APP.quiz.sessionCoins}</div></div>
-  `;
+  renderQuizSummary();
   renderAll();
+}
+
+function getSubjectDisplayName(subjectId) {
+  const found = getAllSubjects().find((s) => s.id === subjectId);
+  return found ? `${found.id} — ${found.name}` : (subjectId || 'General');
+}
+
+function renderQuizSummary() {
+  injectArenaExamStyles();
+  const responses = APP.quiz.responses || [];
+  const objective = responses.filter((r) => r.q.type !== 'bar_essay');
+  const essays = responses.filter((r) => r.q.type === 'bar_essay');
+  const correctObj = objective.filter((r) => r.isCorrect);
+  const missedObj = objective.filter((r) => !r.isCorrect);
+  const pct = objective.length ? Math.round((correctObj.length / objective.length) * 100) : null;
+
+  // 1. KPI Summary Cards
+  const scoreDisplay = pct !== null ? `${correctObj.length} / ${objective.length}` : `${essays.length} Essays`;
+  const scoreSub = pct !== null
+    ? `${pct}% · ${pct >= 75 ? 'Bar-Ready (≥75%)' : pct >= 60 ? 'Borderline (60–74%)' : 'Needs Focus (<60%)'}`
+    : 'Self-grade ALAC essays below';
+
+  document.getElementById('quizSummaryStats').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">FINAL SCORE</div>
+      <div class="kpi-value">${escapeHtml(scoreDisplay)}</div>
+      <div class="kpi-sub">${escapeHtml(scoreSub)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">MISSED / SKIPPED</div>
+      <div class="kpi-value" style="color:${missedObj.length ? '#fca5a5' : '#4ade80'};">${missedObj.length}</div>
+      <div class="kpi-sub">${objective.length ? `${objective.length} objective item${objective.length === 1 ? '' : 's'}` : 'No objective items'}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">ALAC ESSAYS</div>
+      <div class="kpi-value">${essays.filter((e) => !e.skipped).length}</div>
+      <div class="kpi-sub">${essays.length ? 'Check rubrics below' : 'None in this set'}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">GOLD EARNED</div>
+      <div class="kpi-value">+${APP.quiz.sessionCoins}</div>
+      <div class="kpi-sub">Time: ${formatMS(APP.quiz.elapsedSeconds || 0)}</div>
+    </div>
+  `;
+
+  // 2. Mount or reuse diagnostics container inside #quizSummaryCard
+  const summaryCard = document.getElementById('quizSummaryCard');
+  let diagRoot = document.getElementById('quizSummaryDiagnostics');
+  if (!diagRoot) {
+    diagRoot = document.createElement('div');
+    diagRoot.id = 'quizSummaryDiagnostics';
+    const actionRow = document.getElementById('btnQuizAgain')?.closest('.btn-row');
+    if (actionRow) summaryCard.insertBefore(diagRoot, actionRow);
+    else summaryCard.appendChild(diagRoot);
+  }
+
+  // Compute Subject Breakdown & Weak Topics (for objective items)
+  const subjectMap = {};
+  const topicMap = {};
+  for (const r of objective) {
+    const sid = r.q.subjectId || 'GEN';
+    if (!subjectMap[sid]) subjectMap[sid] = { id: sid, total: 0, correct: 0, missed: 0 };
+    subjectMap[sid].total += 1;
+    if (r.isCorrect) subjectMap[sid].correct += 1;
+    else subjectMap[sid].missed += 1;
+
+    const topicName = (r.q.topic || 'General').trim() || 'General';
+    const tKey = `${sid}::${topicName}`;
+    if (!topicMap[tKey]) topicMap[tKey] = { subjectId: sid, topic: topicName, total: 0, correct: 0, missed: 0 };
+    topicMap[tKey].total += 1;
+    if (r.isCorrect) topicMap[tKey].correct += 1;
+    else topicMap[tKey].missed += 1;
+  }
+
+  const subjectRows = Object.values(subjectMap)
+    .map((s) => ({ ...s, pct: Math.round((s.correct / s.total) * 100) }))
+    .sort((a, b) => a.pct - b.pct || b.missed - a.missed);
+
+  const weakTopics = Object.values(topicMap)
+    .filter((t) => t.missed > 0)
+    .map((t) => ({ ...t, pct: Math.round((t.correct / t.total) * 100) }))
+    .sort((a, b) => a.pct - b.pct || b.missed - a.missed);
+
+  // Verdict Banner
+  let verdictClass = 'borderline';
+  let verdictTitle = 'Examination Logged';
+  let verdictBody = 'Review your responses below.';
+
+  if (pct !== null) {
+    if (missedObj.length === 0) {
+      verdictClass = 'pass';
+      verdictTitle = 'Clean Sweep — 100% Accuracy!';
+      verdictBody = 'Every objective item answered accurately. Push difficulty higher or mix in timed Bar Essays next.';
+    } else if (pct >= 75) {
+      verdictClass = 'pass';
+      verdictTitle = `Above Bar Threshold (${pct}%) — Tighten Weak Spots`;
+      const topTopics = weakTopics.slice(0, 3).map((t) => `${t.subjectId}: ${t.topic}`).join(', ');
+      verdictBody = `Strong overall showing, but drill these missed topics before moving on: ${topTopics}.`;
+    } else if (pct >= 60) {
+      verdictClass = 'borderline';
+      verdictTitle = `Borderline (${pct}%) — Close to the 75% Bar Target`;
+      const weakSubj = subjectRows.filter((s) => s.pct < 75).slice(0, 2).map((s) => `${s.id} (${s.pct}%)`).join(' & ');
+      const topTopics = weakTopics.slice(0, 3).map((t) => t.topic).join(', ');
+      verdictBody = `Prioritize ${weakSubj || 'missed items'} — specifically ${topTopics}. Use "Retake Missed Questions" below to lock in recall.`;
+    } else {
+      verdictClass = 'fail';
+      verdictTitle = `Priority Review Needed (${pct}%)`;
+      const weakSubj = subjectRows.slice(0, 2).map((s) => `${s.id} (${s.pct}%)`).join(' & ');
+      const topTopics = weakTopics.slice(0, 4).map((t) => `${t.subjectId}: ${t.topic}`).join(', ');
+      verdictBody = `Revisit codal provisions & digests for ${weakSubj}, focusing first on: ${topTopics}.`;
+    }
+  } else if (essays.length) {
+    verdictClass = 'borderline';
+    verdictTitle = 'ALAC Essay Set Complete — Self-Grade Below';
+    verdictBody = 'Compare each draft against the Suggested Doctrine and check off your ALAC rubric items to claim up to +25 bonus Gold per essay.';
+  }
+
+  const subjectBarsHtml = subjectRows.length
+    ? subjectRows.map((s) => {
+        const cls = s.pct >= 75 ? 'strong' : s.pct >= 60 ? 'mid' : 'weak';
+        const tag = s.pct >= 75 ? 'BAR-READY' : s.pct >= 60 ? 'BORDERLINE' : 'NEEDS FOCUS';
+        const badgeCls = s.pct >= 75 ? 'badge-live' : s.pct >= 60 ? 'badge-gold' : 'badge-danger';
+        return `
+          <div class="diag-row">
+            <div class="diag-row-top">
+              <strong>${escapeHtml(getSubjectDisplayName(s.id))}</strong>
+              <span style="display:flex; align-items:center; gap:6px;">
+                <span class="small muted">${s.correct}/${s.total} (${s.pct}%)</span>
+                <span class="badge ${badgeCls}">${tag}</span>
+              </span>
+            </div>
+            <div class="diag-bar-track">
+              <div class="diag-bar-fill ${cls}" style="width:${s.pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('')
+    : '<p class="small muted" style="margin:0;">No objective questions in this session.</p>';
+
+  const weakTopicsHtml = weakTopics.length
+    ? `<ul class="weak-topic-list">${weakTopics.map((t) => `
+        <li class="weak-topic-item">
+          <div>
+            <span class="badge" style="border-color:${escapeHtml(getSubjectColor(t.subjectId))}; margin-right:6px;">${escapeHtml(t.subjectId)}</span>
+            <strong>${escapeHtml(t.topic)}</strong>
+          </div>
+          <span class="badge badge-danger">Missed ${t.missed}/${t.total} (${t.pct}%)</span>
+        </li>
+      `).join('')}</ul>`
+    : `<p class="small" style="margin:0; color:#86efac;">No weak topics detected in this set.</p>`;
+
+  // Filter items for Item-by-Item Review
+  const activeFilter = APP.quiz.reviewFilter || 'missed';
+  const filteredResponses = responses.filter((r) => {
+    if (activeFilter === 'missed') return r.q.type !== 'bar_essay' && !r.isCorrect;
+    if (activeFilter === 'essays') return r.q.type === 'bar_essay';
+    return true;
+  });
+
+  const reviewCardsHtml = filteredResponses.length
+    ? filteredResponses.map((r) => renderReviewCardHtml(r)).join('')
+    : `<div class="feedback-box correct"><strong>Nothing missed here!</strong><p class="small muted" style="margin:4px 0 0;">Switch to "All Questions" to review every answer and legal citation.</p></div>`;
+
+  diagRoot.innerHTML = `
+    <div class="exam-verdict-banner ${verdictClass}">
+      <div style="flex:1; min-width:220px;">
+        <strong style="display:block; font-size:0.96rem; margin-bottom:3px;">${escapeHtml(verdictTitle)}</strong>
+        <span class="small muted">${escapeHtml(verdictBody)}</span>
+      </div>
+      ${missedObj.length > 0 ? `<button type="button" id="btnRetakeMissedTop" class="btn btn-gold btn-sm">↻ Retake Missed (${missedObj.length})</button>` : ''}
+    </div>
+
+    ${objective.length > 0 ? `
+      <div class="exam-diag-grid">
+        <div class="exam-diag-card">
+          <h4>SUBJECT ACCURACY BREAKDOWN</h4>
+          ${subjectBarsHtml}
+        </div>
+        <div class="exam-diag-card">
+          <h4>WHERE YOU NEED IMPROVEMENT</h4>
+          ${weakTopicsHtml}
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="review-section">
+      <div class="review-header">
+        <h4 class="section-heading">ITEM-BY-ITEM REVIEW</h4>
+        <div class="review-filter-bar">
+          ${objective.length > 0 ? `<button type="button" class="btn btn-xs ${activeFilter === 'missed' ? 'btn-danger' : 'btn-surface'}" data-review-filter="missed">Missed &amp; Skipped (${missedObj.length})</button>` : ''}
+          <button type="button" class="btn btn-xs ${activeFilter === 'all' ? 'btn-gold' : 'btn-surface'}" data-review-filter="all">All Questions (${responses.length})</button>
+          ${essays.length > 0 ? `<button type="button" class="btn btn-xs ${activeFilter === 'essays' ? 'btn-gold' : 'btn-surface'}" data-review-filter="essays">ALAC Essays (${essays.length})</button>` : ''}
+        </div>
+      </div>
+      <div class="review-list">${reviewCardsHtml}</div>
+    </div>
+  `;
+
+  // Wire filter pills
+  diagRoot.querySelectorAll('[data-review-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      APP.quiz.reviewFilter = btn.dataset.reviewFilter;
+      renderQuizSummary();
+    });
+  });
+
+  // Wire Retake Missed buttons (top banner + bottom bar)
+  const triggerRetakeMissed = () => {
+    const missedQuestions = (APP.quiz.responses || [])
+      .filter((r) => r.q.type !== 'bar_essay' && !r.isCorrect)
+      .map((r) => r.q);
+    if (!missedQuestions.length) {
+      showToast('No missed questions left to retake!');
+      return;
+    }
+    showToast(`Drilling ${missedQuestions.length} missed question${missedQuestions.length === 1 ? '' : 's'}!`);
+    startQuizSession(missedQuestions, true);
+  };
+
+  document.getElementById('btnRetakeMissedTop')?.addEventListener('click', triggerRetakeMissed);
+
+  // Sync a bottom "Retake Missed Questions" button next to #btnQuizAgain
+  const bottomRow = document.getElementById('btnQuizAgain')?.closest('.btn-row');
+  if (bottomRow) {
+    let bottomRetake = document.getElementById('btnRetakeMissedBottom');
+    if (missedObj.length > 0) {
+      if (!bottomRetake) {
+        bottomRetake = document.createElement('button');
+        bottomRetake.type = 'button';
+        bottomRetake.id = 'btnRetakeMissedBottom';
+        bottomRetake.className = 'btn btn-surface';
+        bottomRow.appendChild(bottomRetake);
+      }
+      bottomRetake.textContent = `↻ Retake Missed Questions (${missedObj.length})`;
+      bottomRetake.onclick = triggerRetakeMissed;
+    } else if (bottomRetake) {
+      bottomRetake.remove();
+    }
+  }
+
+  // Wire Identification "My substance matched — Mark Correct" overrides inside review cards
+  diagRoot.querySelectorAll('[data-summary-override]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idx = Number(btn.dataset.summaryOverride);
+      const r = APP.quiz.responses[idx];
+      if (!r || r.isCorrect || r.skipped) return;
+
+      const rewardDiff = (APP.config.rewards.identificationCorrect || 20) - (APP.config.rewards.mcqParticipation || 2);
+      r.isCorrect = true;
+      r.earned += rewardDiff;
+      APP.quiz.correctCount += 1;
+      APP.quiz.sessionCoins += rewardDiff;
+      APP.state.coins += rewardDiff;
+      APP.state.quizStats.correct += 1;
+
+      await saveState();
+      showToast(`Substantial match credited (+${rewardDiff} Gold). Score updated.`);
+      renderQuizSummary();
+      renderAll();
+    });
+  });
+
+  // Wire Bar Essay ALAC Rubric Bonus claims inside review cards
+  diagRoot.querySelectorAll('[data-essay-card-idx]').forEach((card) => {
+    const idx = Number(card.dataset.essayCardIdx);
+    const r = APP.quiz.responses[idx];
+    const claimBtn = card.querySelector('.summary-essay-claim-btn');
+    const checks = card.querySelectorAll('.summary-alac-check');
+    if (!claimBtn || !r || r.essayBonusClaimed) return;
+
+    const calcBonus = () => {
+      let bonus = 0;
+      checks.forEach((c) => {
+        if (c.checked) bonus += Number(c.value);
+      });
+      return bonus;
+    };
+
+    checks.forEach((c) => {
+      c.addEventListener('change', () => {
+        const b = calcBonus();
+        claimBtn.textContent = b > 0 ? `Claim +${b} ALAC Bonus Gold` : 'Check Rubric Items Above';
+      });
+    });
+
+    claimBtn.addEventListener('click', async () => {
+      if (r.essayBonusClaimed) return;
+      const bonus = calcBonus();
+      if (bonus <= 0) {
+        showToast('Check at least one ALAC rubric item you met to claim bonus Gold.');
+        return;
+      }
+      r.essayBonusClaimed = true;
+      r.earned += bonus;
+      APP.quiz.sessionCoins += bonus;
+      APP.state.coins += bonus;
+      await saveState();
+      showToast(`ALAC rubric bonus claimed (+${bonus} Gold).`);
+      renderQuizSummary();
+      renderAll();
+    });
+  });
+}
+
+function renderReviewCardHtml(r) {
+  const q = r.q;
+  const qNum = r.index + 1;
+
+  if (q.type === 'bar_essay') {
+    const baseCoins = APP.config.rewards.barEssayCompleted || 75;
+    return `
+      <div class="review-card is-essay" data-essay-card-idx="${r.index}">
+        <div class="review-card-top">
+          <div class="meta-badges" style="margin:0;">
+            <span class="badge badge-muted">#${qNum}</span>
+            ${renderQuestionBadges(q)}
+          </div>
+          <span class="badge ${r.skipped ? 'badge-danger' : 'badge-gold'}">${r.skipped ? 'SKIPPED' : `SUBMITTED (+${r.earned} GOLD)`}</span>
+        </div>
+        <p class="review-prompt">${escapeHtml(q.prompt)}</p>
+        <div class="review-answer-grid">
+          <div class="review-ans-box">
+            <span class="review-ans-label">Your ALAC Draft</span>
+            ${r.userAnswer ? escapeHtml(r.userAnswer) : '<span class="muted">No answer submitted.</span>'}
+          </div>
+          <div class="review-ans-box expected">
+            <span class="review-ans-label">Suggested Doctrine / Model Rule</span>
+            ${escapeHtml(q.suggestedDoctrine || 'No model doctrine saved.')}
+          </div>
+        </div>
+        ${q.reference ? `<p class="small citation" style="margin:6px 0 8px;">${escapeHtml(q.reference)}</p>` : ''}
+        ${!r.skipped ? (
+          r.essayBonusClaimed
+            ? `<span class="badge badge-live">ALAC Rubric Bonus Claimed ✓</span>`
+            : `
+              <div style="margin-top:8px;">
+                <p class="small muted" style="margin:0 0 6px;">Base +${baseCoins} Gold already credited. Check ALAC elements met for up to +25 bonus Gold:</p>
+                <div class="rubric-grid">
+                  <label class="rubric-item"><input type="checkbox" class="summary-alac-check" value="6" /> Clear categorical Answer (+6)</label>
+                  <label class="rubric-item"><input type="checkbox" class="summary-alac-check" value="7" /> Accurate Legal Basis (+7)</label>
+                  <label class="rubric-item"><input type="checkbox" class="summary-alac-check" value="6" /> Applied Rule to Facts (+6)</label>
+                  <label class="rubric-item"><input type="checkbox" class="summary-alac-check" value="6" /> Crisp Conclusion (+6)</label>
+                </div>
+                <button type="button" class="btn btn-gold btn-xs summary-essay-claim-btn">Check Rubric Items Above</button>
+              </div>
+            `
+        ) : ''}
+      </div>
+    `;
+  }
+
+  const cardClass = r.isCorrect ? 'is-correct' : 'is-wrong';
+  const statusBadge = r.skipped
+    ? '<span class="badge badge-danger">SKIPPED / UNANSWERED</span>'
+    : (r.isCorrect
+        ? `<span class="badge badge-live">CORRECT (+${r.earned} GOLD)</span>`
+        : `<span class="badge badge-danger">WRONG (+${r.earned} GOLD)</span>`);
+
+  const expectedText = q.type === 'mcq'
+    ? (q.correctAnswer || '')
+    : (q.acceptedAnswers || []).join(' / ');
+
+  const yoursClass = r.isCorrect ? 'yours-correct' : 'yours-wrong';
+  const yoursText = r.userAnswer ? escapeHtml(r.userAnswer) : '<span class="muted">No answer selected</span>';
+
+  const overrideBtn = (q.type === 'identification' && !r.isCorrect && !r.skipped)
+    ? `<div class="btn-row" style="margin-top:8px;"><button type="button" class="btn btn-surface btn-xs" data-summary-override="${r.index}">My substance matched — Mark Correct</button></div>`
+    : '';
+
+  return `
+    <div class="review-card ${cardClass}">
+      <div class="review-card-top">
+        <div class="meta-badges" style="margin:0;">
+          <span class="badge badge-muted">#${qNum}</span>
+          ${renderQuestionBadges(q)}
+        </div>
+        ${statusBadge}
+      </div>
+      <p class="review-prompt">${escapeHtml(q.prompt)}</p>
+      <div class="review-answer-grid">
+        <div class="review-ans-box ${yoursClass}">
+          <span class="review-ans-label">Your Answer</span>
+          ${yoursText}
+        </div>
+        ${!r.isCorrect ? `
+          <div class="review-ans-box expected">
+            <span class="review-ans-label">${q.type === 'mcq' ? 'Correct Answer' : 'Accepted Answer(s)'}</span>
+            ${escapeHtml(expectedText)}
+          </div>
+        ` : ''}
+      </div>
+      ${q.reference ? `<p class="small citation" style="margin:4px 0 0;">${escapeHtml(q.reference)}</p>` : ''}
+      ${overrideBtn}
+    </div>
+  `;
 }
 
 function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
   container.innerHTML = '';
+  const isExamMode = mode === 'quiz';
+  const isLastExamQ = isExamMode && APP.quiz.index >= APP.quiz.items.length - 1;
 
   if (q.type === 'mcq') {
     const letters = ['A', 'B', 'C', 'D', 'E'];
@@ -1447,11 +2148,35 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
       btn.className = 'choice-btn';
       btn.innerHTML = `<span class="choice-letter">${letters[idx] || idx + 1}.</span><span>${escapeHtml(choice)}</span>`;
       btn.addEventListener('click', async () => {
-        const stateObj = mode === 'quiz' ? APP.quiz : APP.endless;
+        const stateObj = isExamMode ? APP.quiz : APP.endless;
         if (stateObj.answeredCurrent) return;
         stateObj.answeredCurrent = true;
 
         const isCorrect = normalizeAnswer(choice) === normalizeAnswer(q.correctAnswer);
+
+        if (isExamMode) {
+          // Non-Endless Exam Mode: register selection cleanly and advance straight to next question
+          wrap.querySelectorAll('.choice-btn').forEach((b, i) => {
+            b.disabled = true;
+            if (i === idx) b.classList.add('selected');
+          });
+          const record = {
+            index: APP.quiz.index,
+            q,
+            userAnswer: choice,
+            isCorrect,
+            skipped: false,
+            earned: 0,
+            essayBonusClaimed: false
+          };
+          APP.quiz.advanceTimeout = setTimeout(() => {
+            APP.quiz.advanceTimeout = null;
+            onComplete(record);
+          }, 180);
+          return;
+        }
+
+        // Endless Mode: instant feedback per question
         wrap.querySelectorAll('.choice-btn').forEach((b, i) => {
           b.disabled = true;
           if (normalizeAnswer(q.choices[i]) === normalizeAnswer(q.correctAnswer)) {
@@ -1471,19 +2196,24 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
   }
 
   if (q.type === 'identification') {
+    const submitLabel = isExamMode
+      ? (isLastExamQ ? 'Submit &amp; Finish →' : 'Submit &amp; Next →')
+      : 'Check Answer';
+
     container.innerHTML = `
       <div class="id-input-row">
         <input type="text" class="id-answer-input" placeholder="Type your legal term or rule and press Enter…" autocomplete="off" />
-        <button type="button" class="btn btn-gold id-submit-btn">Check Answer</button>
+        <button type="button" class="btn btn-gold id-submit-btn">${submitLabel}</button>
       </div>
     `;
     const input = container.querySelector('.id-answer-input');
     const submitBtn = container.querySelector('.id-submit-btn');
 
     const submitId = async () => {
-      const stateObj = mode === 'quiz' ? APP.quiz : APP.endless;
+      const stateObj = isExamMode ? APP.quiz : APP.endless;
       if (stateObj.answeredCurrent) return;
-      const userVal = normalizeAnswer(input.value);
+      const rawVal = input.value.trim();
+      const userVal = normalizeAnswer(rawVal);
       if (!userVal) {
         showToast('Type an answer first.');
         return;
@@ -1496,6 +2226,19 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
       const isCorrect = accepted.some(
         (ans) => userVal === ans || (ans.length >= 4 && userVal.includes(ans)) || (userVal.length >= 5 && ans.includes(userVal))
       );
+
+      if (isExamMode) {
+        onComplete({
+          index: APP.quiz.index,
+          q,
+          userAnswer: rawVal,
+          isCorrect,
+          skipped: false,
+          earned: 0,
+          essayBonusClaimed: false
+        });
+        return;
+      }
 
       const expectedDisplay = (q.acceptedAnswers || []).join(' / ');
       const overrideBtnHtml = isCorrect
@@ -1516,18 +2259,12 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
           const rewardDiff = (APP.config.rewards.identificationCorrect || 20) - (APP.config.rewards.mcqParticipation || 2);
           APP.state.coins += rewardDiff;
           APP.state.quizStats.correct += 1;
-          if (mode === 'quiz') {
-            APP.quiz.sessionCoins += rewardDiff;
-            APP.quiz.correctCount += 1;
-            document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} Gold`;
-          } else {
-            APP.endless.sessionCoins += rewardDiff;
-            APP.endless.streak += 1;
-            if (APP.endless.streak > APP.state.quizStats.bestEndlessStreak) {
-              APP.state.quizStats.bestEndlessStreak = APP.endless.streak;
-            }
-            updateEndlessHud();
+          APP.endless.sessionCoins += rewardDiff;
+          APP.endless.streak += 1;
+          if (APP.endless.streak > APP.state.quizStats.bestEndlessStreak) {
+            APP.state.quizStats.bestEndlessStreak = APP.endless.streak;
           }
+          updateEndlessHud();
           await saveState();
           renderHud();
           renderKpis();
@@ -1554,6 +2291,10 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
   }
 
   if (q.type === 'bar_essay') {
+    const essayBtnLabel = isExamMode
+      ? (isLastExamQ ? 'Submit Essay &amp; Finish →' : 'Submit Essay &amp; Next →')
+      : 'Submit &amp; Reveal Doctrine';
+
     container.innerHTML = `
       <div class="essay-toolbar">
         <button type="button" class="btn btn-surface btn-xs essay-alac-btn">+ Insert ALAC Template</button>
@@ -1561,7 +2302,7 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
       </div>
       <textarea class="essay-textarea" placeholder="Draft your answer using ALAC (Answer, Legal Basis, Application, Conclusion)…"></textarea>
       <div class="btn-row">
-        <button type="button" class="btn btn-gold essay-reveal-btn">Submit &amp; Reveal Doctrine</button>
+        <button type="button" class="btn btn-gold essay-reveal-btn">${essayBtnLabel}</button>
       </div>
     `;
     const textarea = container.querySelector('.essay-textarea');
@@ -1586,12 +2327,30 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
     });
 
     revealBtn.addEventListener('click', () => {
-      const stateObj = mode === 'quiz' ? APP.quiz : APP.endless;
+      const stateObj = isExamMode ? APP.quiz : APP.endless;
       if (stateObj.answeredCurrent) return;
       if (textarea.value.trim().length < 10) {
-        showToast('Write at least a brief ALAC answer before revealing the doctrine.');
+        showToast('Write at least a brief ALAC answer before submitting.');
         return;
       }
+
+      if (isExamMode) {
+        stateObj.answeredCurrent = true;
+        revealBtn.disabled = true;
+        alacBtn.disabled = true;
+        textarea.readOnly = true;
+        onComplete({
+          index: APP.quiz.index,
+          q,
+          userAnswer: textarea.value.trim(),
+          isCorrect: null,
+          skipped: false,
+          earned: 0,
+          essayBonusClaimed: false
+        });
+        return;
+      }
+
       revealBtn.disabled = true;
       alacBtn.disabled = true;
       textarea.readOnly = true;
@@ -1631,9 +2390,8 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
       });
 
       claimBtn.addEventListener('click', async () => {
-        const activeState = mode === 'quiz' ? APP.quiz : APP.endless;
-        if (activeState.answeredCurrent) return;
-        activeState.answeredCurrent = true;
+        if (APP.endless.answeredCurrent) return;
+        APP.endless.answeredCurrent = true;
 
         let earned = calcTotal();
         let streakNote = '';
@@ -1644,24 +2402,18 @@ function renderQuestionInputUI({ q, container, feedbackEl, mode, onComplete }) {
         APP.state.quizStats.answered += 1;
         APP.state.quizStats.essaysCompleted += 1;
 
-        if (mode === 'quiz') {
-          APP.quiz.sessionCoins += earned;
-          APP.quiz.essaysDone += 1;
-          document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} Gold`;
-        } else {
-          APP.endless.streak += 1;
-          if (APP.endless.streak > APP.state.quizStats.bestEndlessStreak) {
-            APP.state.quizStats.bestEndlessStreak = APP.endless.streak;
-          }
-          const interval = APP.config.rewards.endlessStreakInterval || 5;
-          const bonus = APP.config.rewards.endlessStreakBonus || 5;
-          if (APP.endless.streak % interval === 0) {
-            earned += bonus;
-            streakNote = ` · ${APP.endless.streak}-Streak (+${bonus} Gold)`;
-          }
-          APP.endless.sessionCoins += earned;
-          updateEndlessHud();
+        APP.endless.streak += 1;
+        if (APP.endless.streak > APP.state.quizStats.bestEndlessStreak) {
+          APP.state.quizStats.bestEndlessStreak = APP.endless.streak;
         }
+        const interval = APP.config.rewards.endlessStreakInterval || 5;
+        const bonus = APP.config.rewards.endlessStreakBonus || 5;
+        if (APP.endless.streak % interval === 0) {
+          earned += bonus;
+          streakNote = ` · ${APP.endless.streak}-Streak (+${bonus} Gold)`;
+        }
+        APP.endless.sessionCoins += earned;
+        updateEndlessHud();
 
         APP.state.coins += earned;
         claimBtn.textContent = `Claimed +${earned} Gold ✓`;
@@ -1692,11 +2444,7 @@ async function awardQuestionResult({ q, isCorrect, mode, feedbackEl, extraHtml }
   APP.state.quizStats.answered += 1;
   if (isCorrect) APP.state.quizStats.correct += 1;
 
-  if (mode === 'quiz') {
-    if (isCorrect) APP.quiz.correctCount += 1;
-    APP.quiz.sessionCoins += earned;
-    document.getElementById('quizScorePill').textContent = `Session: +${APP.quiz.sessionCoins} Gold`;
-  } else if (mode === 'endless') {
+  if (mode === 'endless') {
     if (isCorrect) {
       APP.endless.streak += 1;
       if (APP.endless.streak > APP.state.quizStats.bestEndlessStreak) {
@@ -3640,7 +4388,7 @@ function wireEvents() {
   // Quiz & Bar Exam controls
   document.getElementById('quizSubjectFilter').addEventListener('change', updateQuizAvailableCount);
   document.getElementById('quizTypeFilter').addEventListener('change', updateQuizAvailableCount);
-  document.getElementById('btnStartQuiz').addEventListener('click', startQuizSession);
+  document.getElementById('btnStartQuiz').addEventListener('click', () => startQuizSession());
   document.getElementById('btnQuitQuiz').addEventListener('click', () => {
     stopQuizTimer();
     APP.quiz.active = false;
