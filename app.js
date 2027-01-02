@@ -7,7 +7,7 @@ const STATE_KEY = 'player_state_v1';
 const ART_CACHE_NAME = 'juriskeep-v5-art';
 
 const OFFLINE_ART_ASSETS = [
-  './icon/icon-512.png',
+  './icons/icon-512.png',
   './sprites/bg_village_courtyard.jpeg',
   './sprites/bg_raid_arena.jpeg',
   './sprites/vfx_sword_slash.png',
