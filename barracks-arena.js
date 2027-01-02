@@ -1,28 +1,40 @@
-/* JurisKeep — Ominous Caped Demon Lord Barracks Canvas Engine (v10: Shadow Sovereign + World-Breaker)
- * Bulky, armless, ominous side-facing Demon Lord draped in a massive billowing sovereign cape,
- * staring strictly RIGHT at advancing PNG mob waves while prowling and commanding world-splitting spells.
+/* JurisKeep — Flying Demon Wizard & Sanctum Orb Guardian Barracks Engine (v11)
+ * Levitating Arcane Demon Wizard protecting a glowing Sanctum Orb at the bottom-left
+ * while marching PNG mob waves rush into the Orb.
  * Features:
- *   - True side-profile hulking silhouette (hooded horned helm, single predatory glowing eye w/ flame trail,
- *     massive spiked pauldron & towering collar, layered billowing war-cape, striding armored greaves)
- *   - 4 orbiting arcane runic sigils fire keystroke bolts (no protruding arms)
- *   - Active prowling movement, cape-whip physics, stomp dust, forward lunges, recoil & live mob gaze tracking
+ *   - Flying Demon Wizard with wide-brimmed pointed arcane hat, twin demon horns, flowing starry-void
+ *     robes & billowing mantle, levitating crystal-crowned Arcane Staff, and 4 orbiting spell sigils
+ *   - Seamless 2.5D facing rotation: glides freely through the air, smoothly turns to face YOU (front view)
+ *     while patrolling, and seamlessly rotates to face RIGHT toward enemies when casting or intercepting
+ *   - Bottom-left Sanctum Orb on an obsidian runic pedestal: enemies run directly into the Orb to damage it;
+ *     Orb cracks & shifts color with HP, and Lifesteal Soul Wisps fly from struck mobs into the Orb to heal it
  *   - Robust typing normalization (smart quotes/dashes/NBSP/extra spaces) + red overflow display + Enter fallback
  *   - World-Splitting Attacks:
- *       1. Keystroke Arcane Bolts (orbiting runic sigil barrage)
+ *       1. Keystroke Arcane Bolts (fired from orbiting sigils & levitating wizard staff)
  *       2. Tectonic Rift (ground-ripping magma fissure + obsidian spires + flying rock debris + knock-up)
  *       3. Apocalyptic Meteor Cataclysm (sky portals + diagonal blazing meteors + shockwave domes + craters)
- *       4. World-Split Void Laser (eclipse dimming + singularity suck-in + reality cracks + impact frame + horizon scar)
- *   - Preserves Skirmish, Standard, Boss, Endless Siege, Focus Subject, Lifesteal wisps, SFX toggle, and Zen Mode.
+ *       4. World-Split Void Laser (angled from the flying wizard's staff straight through the enemy lane!)
+ *   - Preserves Skirmish, Standard, Boss, Endless Siege, Focus Subject, SFX toggle, and Zen Mode.
  */
 
 (function initAncientDemonLordBarracks() {
   const VIRTUAL_W = 960;
   const VIRTUAL_H = 360;
   const FLOOR_Y = 308;
-  const DEMON_HOME_X = 160;
-  const DEMON_MIN_X = 104;
-  const DEMON_MAX_X = 224;
-  const DEMON_BASE_Y = 204;
+
+  // Sanctum Orb positioned on the bottom-left arena floor
+  const ORB_X = 128;
+  const ORB_Y = FLOOR_Y - 30;
+  const ORB_R = 28;
+  const ORB_MELEE_STOP_X = ORB_X + 54;
+
+  // Wizard aerial flight zone above & guarding the Sanctum Orb
+  const WIZARD_HOME_X = 196;
+  const WIZARD_HOME_Y = 148;
+  const WIZARD_MIN_X = 96;
+  const WIZARD_MAX_X = 330;
+  const WIZARD_MIN_Y = 104;
+  const WIZARD_MAX_Y = 194;
 
   const MAX_PARTICLES = 240;
   const MAX_DEBRIS = 42;
@@ -159,12 +171,12 @@
     }
   };
 
-  // 4 floating obsidian runic spell sigils orbiting the cloaked Demon Lord (replaces arms cleanly)
+  // 4 floating arcane spell sigils orbiting the flying Demon Wizard
   const SIGIL_SLOTS = [
-    { ox: 64, oy: -48, phase: 0.0, r: 12 },
-    { ox: 74, oy: -16, phase: 1.6, r: 14 },
-    { ox: 62, oy:  16, phase: 3.1, r: 12 },
-    { ox: 44, oy: -72, phase: 4.7, r: 10 }
+    { angleOff: 0.0,            rx: 56, ry: 22, oy: -28, r: 10 },
+    { angleOff: Math.PI * 0.5,  rx: 60, ry: 24, oy:  -4, r: 12 },
+    { angleOff: Math.PI,        rx: 56, ry: 22, oy:  20, r: 10 },
+    { angleOff: Math.PI * 1.5,  rx: 52, ry: 20, oy: -48, r:  9 }
   ];
 
   const ARENA = {
@@ -212,21 +224,35 @@
     flashAlpha: 0,
     flashColor: '#ffffff',
     splitScar: 0,
-    splitScarY: DEMON_BASE_Y - 12,
+    splitScarX: WIZARD_HOME_X + 52,
+    splitScarY: WIZARD_HOME_Y,
+    splitScarAngle: 0.14,
     hurtFlash: 0,
     healFlash: 0,
+    orb: {
+      x: ORB_X,
+      y: ORB_Y,
+      r: ORB_R,
+      hitFlash: 0,
+      healPulse: 0,
+      shake: 0,
+      ringAngle: 0,
+      tetherAlpha: 0
+    },
     demon: {
-      x: DEMON_HOME_X,
-      y: DEMON_BASE_Y,
+      x: WIZARD_HOME_X,
+      y: WIZARD_HOME_Y,
       vx: 0,
-      targetX: DEMON_HOME_X,
-      stridePhase: 0,
-      lastStompSign: 1,
+      vy: 0,
+      flightPhase: 0,
+      facing: 0.0,        // 0 = seamlessly facing viewer (front), 1 = facing right at enemies
+      targetFacing: 0.85,
+      engageTimer: 0,     // >0 keeps wizard locked on enemies while typing/casting/defending
+      glanceTimer: 2.2,   // smooth periodic turn to face the player during idle gliding
       lungeX: 0,
       recoil: 0,
-      bodyDrop: 0,
-      lean: 0.08,
-      aimAngle: 0,
+      lean: 0,
+      aimAngle: 0.18,
       capeWhip: 0,
       castType: 'idle',
       castTimer: 0,
@@ -239,7 +265,7 @@
   };
 
   function getMeleeStopX() {
-    return Math.min(346, Math.max(226, ARENA.demon.x + ARENA.demon.lungeX + 112));
+    return ORB_MELEE_STOP_X;
   }
 
   /* ---------- Text Normalization (Fixes Smart Punctuation / Extra Spaces) ---------- */
@@ -325,7 +351,7 @@
       }
       .arena-hud-fill-demon {
         height: 100%;
-        background: linear-gradient(90deg, #991b1b, #ef4444, #d4a656);
+        background: linear-gradient(90deg, #7c3aed, #38bdf8, #fde68a);
         transition: width 0.2s ease;
       }
       .arena-hud-fill-wave {
@@ -450,8 +476,8 @@
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(520 + Math.random() * 170, now);
-        osc.frequency.exponentialRampToValueAtTime(210, now + 0.045);
+        osc.frequency.setValueAtTime(540 + Math.random() * 170, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
         gain.gain.setValueAtTime(0.055, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
         osc.connect(gain).connect(ctx.destination);
@@ -527,16 +553,18 @@
         osc2.stop(beamStart + 0.74);
         playNoiseBurst(ctx, beamStart, 0.65, 2200, 120, 0.16, 'lowpass');
       } else if (kind === 'hurt') {
+        // Crystalline orb impact thud + crackle
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'square';
-        osc.frequency.setValueAtTime(135, now);
-        osc.frequency.exponentialRampToValueAtTime(46, now + 0.18);
-        gain.gain.setValueAtTime(0.1, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + 0.2);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
         osc.connect(gain).connect(ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.21);
+        osc.stop(now + 0.23);
+        playNoiseBurst(ctx, now, 0.14, 2400, 480, 0.08, 'bandpass');
       } else if (kind === 'kill') {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -643,29 +671,29 @@
     const setupHeader = document.querySelector('#raidSetupCard .card-header p');
     if (setupHeader) {
       setupHeader.textContent =
-        'Command the Shadow Sovereign Demon Lord against marching PNG mob waves. Keystrokes fire Runic Arcane Bolts; completed phrases unleash Tectonic Rift Spikes, Apocalyptic Meteor Rain, and World-Splitting Void Lasers with Lifesteal.';
+        'Command the Flying Demon Wizard to guard the Sanctum Orb against marching PNG mob waves. Keystrokes fire Arcane Bolts; completed phrases unleash Tectonic Rift Spikes, Apocalyptic Meteor Rain, and World-Splitting Void Lasers that restore the Orb via Lifesteal.';
     }
 
     const tierCards = document.querySelectorAll('#raidSetupCard .raid-tier-card');
     const copyMap = [
       {
         title: 'Skirmish — Vanguard Wave',
-        desc: '6 marching mobs (Goblin Clerks & Foot Knights) · Tectonic Rifts, Meteors & Void Lasers · Lifesteal active',
+        desc: '6 marching mobs rushing the Sanctum Orb · Tectonic Rifts, Meteors & Void Lasers · Orb Lifesteal active',
         btn: 'Launch Skirmish'
       },
       {
         title: 'Standard — Crusader Assault',
-        desc: '9 marching mobs (Knights & Dark Champions) · Harder maxims · Full world-splitting arsenal',
-        btn: 'Unleash Demon Lord'
+        desc: '9 marching mobs (Knights & Dark Champions) · Harder maxims · Full world-splitting wizardry',
+        btn: 'Guard the Orb'
       },
       {
         title: 'Boss — Grand Inquisition',
         desc: '11-mob siege ending with a Giant Warlord Boss · Heavy codal phrases · Sky-shattering cataclysms',
-        btn: 'Defend the Throne'
+        btn: 'Defend the Sanctum'
       },
       {
         title: 'Endless — Infinite Crusade',
-        desc: 'Unending scaling waves & Warlord mini-bosses · +25 Gold per Phase · +3 Gold per cast · Lifesteal survival',
+        desc: 'Unending scaling waves & Warlord mini-bosses · +25 Gold per Phase · +3 Gold per cast · Orb survival',
         btn: 'Enter Endless Siege'
       }
     ];
@@ -702,13 +730,13 @@
       zenBtn.type = 'button';
       zenBtn.id = 'btnToggleRaidZen';
       zenBtn.className = 'btn btn-ghost btn-xs';
-      zenBtn.title = 'Practice typing with full Demon Lord spells and zero damage taken';
+      zenBtn.title = 'Practice typing with full Demon Wizard spells and an invulnerable Sanctum Orb';
       zenBtn.textContent = '🛡 Zen: OFF';
       zenBtn.addEventListener('click', () => {
         ARENA.zenMode = !ARENA.zenMode;
         zenBtn.textContent = ARENA.zenMode ? '🛡 Zen: ON' : '🛡 Zen: OFF';
         zenBtn.className = `btn btn-xs ${ARENA.zenMode ? 'btn-gold' : 'btn-ghost'}`;
-        showToast(ARENA.zenMode ? 'Zen Mode ON — Demon Lord takes no damage.' : 'Zen Mode OFF — Mobs deal normal damage.');
+        showToast(ARENA.zenMode ? 'Zen Mode ON — Sanctum Orb takes no damage.' : 'Zen Mode OFF — Mobs damage the Sanctum Orb.');
       });
 
       wrap.appendChild(sfxBtn);
@@ -723,16 +751,16 @@
         <div class="raid-canvas-hud">
           <div class="arena-hud-box">
             <div class="arena-hud-title">
-              <span>ANCIENT DEMON LORD</span>
+              <span>SANCTUM ORB</span>
               <span id="demonHpValue">120 / 120</span>
             </div>
             <div class="arena-hud-bar">
               <div id="demonHpFill" class="arena-hud-fill-demon" style="width:100%"></div>
             </div>
-            <div id="demonSubStatus" class="arena-hud-sub">Shadow Sovereign · Lifesteal Active</div>
+            <div id="demonSubStatus" class="arena-hud-sub">Demon Wizard Guarding · Lifesteal Active</div>
           </div>
 
-          <div id="raidBattleBanner" class="arena-banner-pill">Type to split earth &amp; sky!</div>
+          <div id="raidBattleBanner" class="arena-banner-pill">Protect the Sanctum Orb — type to cast!</div>
 
           <div class="arena-hud-box right">
             <div class="arena-hud-title">
@@ -742,12 +770,12 @@
             <div class="arena-hud-bar">
               <div id="waveProgressFill" class="arena-hud-fill-wave" style="width:0%"></div>
             </div>
-            <div id="waveSubStatus" class="arena-hud-sub">Mobs advancing from the east</div>
+            <div id="waveSubStatus" class="arena-hud-sub">Enemies rushing the Sanctum Orb</div>
           </div>
         </div>
         <canvas id="raidBattleCanvas" class="raid-canvas-el" width="${VIRTUAL_W}" height="${VIRTUAL_H}"></canvas>
         <div class="arena-spell-legend">
-          <span>Keys: Runic Arcane Bolts</span>
+          <span>Keys: Arcane Bolts</span>
           <span>Phrases: 🌋 Tectonic Rift &amp; ☄ Meteor Rain</span>
           <span>Combo ×3 / Crits / Hard: ⚡ World-Split Laser</span>
         </div>
@@ -794,7 +822,7 @@
     const phaseDmgMult = tierCfg.isEndless ? 1 + Math.floor((phase - 1) / 2) * 0.14 : 1;
 
     const maxHp = Math.round(spec.baseHp * tierCfg.mobHpScale * phaseHpMult);
-    const laneOffset = (Math.random() - 0.5) * 30;
+    const laneOffset = (Math.random() - 0.5) * 28;
 
     ARENA.mobs.push({
       id: `mob-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -809,7 +837,7 @@
       speed: spec.speed * tierCfg.mobSpeedScale * phaseSpdMult * (0.94 + Math.random() * 0.12),
       damage: Math.max(4, Math.round(spec.damage * tierCfg.mobDmgScale * phaseDmgMult)),
       attackCd: spec.attackCd,
-      attackTimer: 0.7,
+      attackTimer: 0.65,
       walkPhase: Math.random() * Math.PI * 2,
       pose: 'idle',
       hitFlash: 0,
@@ -937,16 +965,17 @@
     ARENA.bgBolts.push({ pts, color, life: 0.22, maxLife: 0.22 });
   }
 
+  // Lifesteal Soul Wisps now fly from struck enemies directly into the Sanctum Orb!
   function spawnLifestealWisps(fromX, fromY, healAmount) {
     const count = healAmount >= 15 ? 4 : 2;
-    const dx = ARENA.demon.x;
-    const dy = ARENA.demon.y;
+    const ox = ARENA.orb.x;
+    const oy = ARENA.orb.y;
     for (let i = 0; i < count; i++) {
       ARENA.wisps.push({
         x: fromX + (Math.random() - 0.5) * 28,
         y: fromY - 30 + (Math.random() - 0.5) * 24,
-        ctrlX: (fromX + dx) * 0.5,
-        ctrlY: Math.min(fromY, dy) - 68 - Math.random() * 48,
+        ctrlX: (fromX + ox) * 0.5,
+        ctrlY: Math.min(fromY, oy) - 72 - Math.random() * 52,
         startX: fromX,
         startY: fromY - 28,
         t: 0,
@@ -1011,51 +1040,76 @@
     return false;
   }
 
-  function healDemonLord(rawHeal, sourceX = 420, sourceY = FLOOR_Y - 40) {
+  function healSanctumOrb(rawHeal, sourceX = 420, sourceY = FLOOR_Y - 40) {
     const before = APP.raid.knightHp;
     APP.raid.knightHp = Math.min(APP.raid.knightMaxHp, APP.raid.knightHp + rawHeal);
     const actual = APP.raid.knightHp - before;
     APP.raid.totalHealed += actual;
-    ARENA.healFlash = 0.38;
+    ARENA.healFlash = 0.34;
+    ARENA.orb.healPulse = 0.55;
+    ARENA.orb.tetherAlpha = Math.max(ARENA.orb.tetherAlpha, 0.85);
     spawnLifestealWisps(sourceX, sourceY, rawHeal);
     if (actual > 0) {
-      spawnFloat(ARENA.demon.x + 10, ARENA.demon.y - 108, `+${actual} HP`, '#4ade80', 1.1);
+      spawnFloat(ARENA.orb.x, ARENA.orb.y - 46, `+${actual} ORB`, '#4ade80', 1.08);
     }
     return actual;
   }
 
-  function damageDemonLord(dmg, attackerName) {
+  function damageSanctumOrb(dmg, attackerName) {
     if (!APP.raid.active) return;
-    const dx = ARENA.demon.x;
-    const dy = ARENA.demon.y;
+    const ox = ARENA.orb.x;
+    const oy = ARENA.orb.y;
+
+    // Wizard immediately turns sharply toward the threat attacking the Orb!
+    ARENA.demon.engageTimer = Math.max(ARENA.demon.engageTimer, 2.2);
+    ARENA.demon.eyeFlare = Math.max(ARENA.demon.eyeFlare, 0.85);
+    ARENA.demon.capeWhip = Math.max(ARENA.demon.capeWhip, 0.75);
+    ARENA.orb.tetherAlpha = Math.max(ARENA.orb.tetherAlpha, 0.9);
+
     if (ARENA.zenMode) {
-      spawnRing(dx + 32, dy, 68, '#60a5fa', 1);
-      spawnFloat(dx + 12, dy - 92, 'ZEN WARD', '#93c5fd', 0.96);
+      spawnRing(ox, oy, 64, '#60a5fa', 1);
+      spawnFloat(ox, oy - 44, 'ZEN WARD', '#93c5fd', 0.96);
       return;
     }
+
     APP.raid.knightHp = Math.max(0, APP.raid.knightHp - dmg);
     APP.raid.combo = 0;
     ARENA.hurtFlash = 0.42;
-    ARENA.demon.recoil = 20;
-    ARENA.demon.capeWhip = Math.max(ARENA.demon.capeWhip, 0.8);
+    ARENA.orb.hitFlash = 0.5;
+    ARENA.orb.shake = 0.34;
     triggerShake(10, 0.3, 2);
     playSfx('hurt');
-    spawnBurst(dx + 36, dy, '#ef4444', 14, 155);
-    spawnFloat(dx + 10, dy - 104, `-${dmg} HP`, '#f87171', 1.16);
-    setBanner(`${attackerName} breached the barrier for -${dmg} HP!`);
+    spawnRing(ox, oy, 74, '#ef4444', 1);
+    spawnBurst(ox + 18, oy, '#ef4444', 14, 165);
+    spawnBurst(ox + 18, oy, '#38bdf8', 8, 120);
+    spawnFloat(ox, oy - 48, `-${dmg} ORB`, '#f87171', 1.16);
+    setBanner(`${attackerName} slammed into the Sanctum Orb for -${dmg} HP!`);
     updateArenaHudDom();
 
     if (APP.raid.knightHp <= 0) finishRaid(false, false);
   }
 
-  /* ---------- Demon Anchor & Orbiting Sigil Positions ---------- */
+  /* ---------- Flying Wizard Anchor, Staff Tip & Orbiting Sigils ---------- */
   function getDemonAnchor() {
     const d = ARENA.demon;
-    const strideBob = Math.abs(Math.sin(d.stridePhase)) * Math.min(1, Math.abs(d.vx) / 36) * 4.5;
-    const breathe = Math.sin(ARENA.time * 2.2) * 3.0;
+    const hover = Math.sin(ARENA.time * 2.8) * 5.5;
     const cx = d.x + d.lungeX - d.recoil;
-    const cy = d.y + breathe - strideBob + d.bodyDrop;
-    return { cx, cy, breathe, strideBob };
+    const cy = d.y + hover;
+    return { cx, cy, hover };
+  }
+
+  function getStaffTipPosition() {
+    const d = ARENA.demon;
+    const { cx, cy } = getDemonAnchor();
+    const f = d.facing;
+    const staffBaseX = cx + 34 + f * 18;
+    const staffBaseY = cy + 2 - f * 4;
+    const staffAngle = -0.32 * (1 - f) + (d.aimAngle * 0.55 - 0.12) * f;
+    const tipDist = 48;
+    return {
+      x: staffBaseX + Math.sin(staffAngle) * tipDist + f * 16,
+      y: staffBaseY - Math.cos(staffAngle) * tipDist + f * 22
+    };
   }
 
   function getSigilPosition(idx) {
@@ -1063,26 +1117,36 @@
     const d = ARENA.demon;
     const { cx, cy } = getDemonAnchor();
     const t = ARENA.time;
+    const f = d.facing;
     const pulse = d.sigilPulse[idx % SIGIL_SLOTS.length] || 0;
-    const aimShiftY = Math.sin(d.aimAngle) * 18;
-    const x = cx + slot.ox + Math.cos(t * 2.4 + slot.phase) * 5 + pulse * 14 + d.lean * 22;
-    const y = cy + slot.oy + Math.sin(t * 2.8 + slot.phase) * 6 + aimShiftY;
-    return { x, y, r: slot.r + pulse * 5, pulse };
+    const ang = t * 1.35 + slot.angleOff;
+    const orbitX = Math.cos(ang) * slot.rx * (1 - f * 0.25) + f * 38;
+    const orbitY = Math.sin(ang) * slot.ry + slot.oy;
+    return {
+      x: cx + orbitX + pulse * 14,
+      y: cy + orbitY,
+      z: Math.sin(ang), // < 0 behind wizard, >= 0 in front
+      r: slot.r + pulse * 5,
+      pulse
+    };
   }
 
-  /* ---------- World-Splitting Demon Lord Spell Casts ---------- */
+  /* ---------- World-Splitting Demon Wizard Spell Casts ---------- */
   function fireKeystrokeBolt() {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
     const target = targets[0];
-    const idx = ARENA.demon.nextSigil % SIGIL_SLOTS.length;
-    ARENA.demon.nextSigil += 1;
-    ARENA.demon.sigilPulse[idx] = 1.0;
-    ARENA.demon.eyeFlare = Math.max(ARENA.demon.eyeFlare, 0.35);
-    ARENA.demon.capeWhip = Math.max(ARENA.demon.capeWhip, 0.28);
-    ARENA.demon.lungeX = Math.min(16, ARENA.demon.lungeX + 3.8);
+    const d = ARENA.demon;
+    d.engageTimer = Math.max(d.engageTimer, 1.85);
 
-    const origin = getSigilPosition(idx);
+    const idx = d.nextSigil % SIGIL_SLOTS.length;
+    d.nextSigil += 1;
+    d.sigilPulse[idx] = 1.0;
+    d.eyeFlare = Math.max(d.eyeFlare, 0.42);
+    d.capeWhip = Math.max(d.capeWhip, 0.32);
+    d.lungeX = Math.min(18, d.lungeX + 3.6);
+
+    const origin = idx % 2 === 0 ? getStaffTipPosition() : getSigilPosition(idx);
     const chipDmg = 4 + Math.min(6, Math.floor(APP.raid.combo / 2));
 
     ARENA.projectiles.push({
@@ -1099,7 +1163,7 @@
     playSfx('key');
   }
 
-  // SPELL 1: TECTONIC RIFT (Heavy Stomp + Cape Billow + Ground Fissure + Obsidian Spires)
+  // SPELL 1: TECTONIC RIFT (Swoop + Ground Fissure + Obsidian Spires)
   function castGroundSpikes(dmg, isCrit, isAmbient = false) {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
@@ -1107,30 +1171,31 @@
     const stopX = getMeleeStopX();
 
     if (!isAmbient) {
+      d.engageTimer = Math.max(d.engageTimer, 2.3);
       d.castType = 'spikes';
       d.castTimer = 0.68;
       d.castDuration = 0.68;
-      d.lungeX = Math.max(d.lungeX, 26);
+      d.lungeX = Math.max(d.lungeX, 24);
       d.capeWhip = 1.0;
-      d.eyeFlare = 0.88;
+      d.eyeFlare = 0.9;
       ARENA.dimmerTarget = Math.max(ARENA.dimmerTarget, isCrit ? 0.5 : 0.36);
       ARENA.hitstop = Math.max(ARENA.hitstop, 0.035);
       triggerFlash('#f87171', isCrit ? 0.42 : 0.25);
       triggerShake(isCrit ? 15 : 11, 0.46, 8);
       playSfx('spikes');
       spawnStormBolt('#ef4444');
-      spawnRing(d.x + 12, FLOOR_Y + 4, 95, '#ef4444', 0.28);
+      spawnRing(ORB_X + 46, FLOOR_Y + 4, 95, '#ef4444', 0.28);
       spawnGroundScar(stopX + 165, 145, 'fissure');
       spawnGroundScar(Math.min(VIRTUAL_W - 110, targets[0].x + 40), 165, 'fissure');
 
       ARENA.riftWaves.push({
-        x: d.x + 58,
+        x: ORB_X + 42,
         vx: 1180,
         age: 0,
         dur: 0.68,
         color: isCrit ? '#fde047' : '#f97316'
       });
-      spawnRealityCrack(d.x + 64, FLOOR_Y, 0.04, 420, '#f97316', 3, 1.1);
+      spawnRealityCrack(ORB_X + 48, FLOOR_Y, 0.04, 420, '#f97316', 3, 1.1);
     }
 
     const hitTargets = isAmbient ? targets.slice(0, 1) : targets.slice(0, 5);
@@ -1159,7 +1224,7 @@
     }
   }
 
-  // SPELL 2: APOCALYPTIC METEOR CATACLYSM (Levitating Cape Flare + Sky Portals + Falling Meteors)
+  // SPELL 2: APOCALYPTIC METEOR CATACLYSM (High Aerial Surge + Sky Portals + Falling Meteors)
   function castFireballVolley(dmg, isCrit, isAmbient = false) {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
@@ -1167,9 +1232,10 @@
     const stopX = getMeleeStopX();
 
     if (!isAmbient) {
+      d.engageTimer = Math.max(d.engageTimer, 2.3);
       d.castType = 'fireball';
-      d.castTimer = 0.7;
-      d.castDuration = 0.7;
+      d.castTimer = 0.72;
+      d.castDuration = 0.72;
       d.lungeX = Math.max(d.lungeX, 14);
       d.capeWhip = 1.0;
       d.eyeFlare = 0.92;
@@ -1205,14 +1271,12 @@
           radius: isCrit ? 20 : 16, trail: []
         });
       } else {
-        const sigIdx = i % SIGIL_SLOTS.length;
-        d.sigilPulse[sigIdx] = 1.0;
-        const origin = getSigilPosition(sigIdx);
+        const origin = getStaffTipPosition();
         ARENA.projectiles.push({
           kind: 'fireball',
           x: origin.x, y: origin.y, startX: origin.x, startY: origin.y,
           targetId: mob.id, targetX: mob.x, targetY: mob.y - mob.spec.size * 0.45,
-          t: -i * 0.05, dur: 0.38, arcH: 60 + (i % 2) * 28,
+          t: -i * 0.05, dur: 0.38, arcH: 48 + (i % 2) * 24,
           dmg: perOrbDmg, splashR: isAmbient ? 50 : (isCrit ? 110 : 86), isCrit,
           radius: isAmbient ? 9 : (isCrit ? 17 : 13), trail: []
         });
@@ -1220,91 +1284,130 @@
     }
   }
 
-  // SPELL 3: WORLD-SPLITTING VOID CLEAVE (Ominous Gaze + Singularity Pull + Horizon Beam)
+  // SPELL 3: WORLD-SPLITTING VOID CLEAVE (Angled straight from Wizard's flying Staff through all mobs!)
   function castVoidLaser(dmg, isCrit) {
     const d = ARENA.demon;
+    d.engageTimer = Math.max(d.engageTimer, 2.6);
     d.castType = 'laser';
     d.castTimer = 0.96;
     d.castDuration = 0.96;
-    d.capeWhip = 1.25;
+    d.capeWhip = 1.3;
     d.eyeFlare = 1.0;
     for (let i = 0; i < SIGIL_SLOTS.length; i++) d.sigilPulse[i] = 1.0;
     ARENA.dimmerTarget = 0.72;
     playSfx('laser');
 
-    const { cx, cy } = getDemonAnchor();
-    const originX = cx + 66;
-    const beamY = cy - 16;
+    const tip = getStaffTipPosition();
+    const front = getAliveMobsSorted()[0];
+    const aimX = front ? Math.max(tip.x + 180, front.x) : VIRTUAL_W - 80;
+    const aimY = front ? (front.y - front.spec.size * 0.46) : (FLOOR_Y - 52);
+    const beamAngle = Math.max(-0.12, Math.min(0.42, Math.atan2(aimY - tip.y, aimX - tip.x)));
 
-    spawnRealityCrack(originX, beamY, -0.35, 340, '#fde047', 3, 1.5);
-    spawnRealityCrack(originX, beamY, 0.28, 320, '#ef4444', 2, 1.5);
+    spawnRealityCrack(tip.x, tip.y, beamAngle - 0.38, 340, '#fde047', 3, 1.5);
+    spawnRealityCrack(tip.x, tip.y, beamAngle + 0.32, 320, '#ef4444', 2, 1.5);
     spawnStormBolt('#fde047');
 
     ARENA.lasers.push({
-      x: originX, y: beamY, age: 0, chargeDur: 0.21, fireDur: 0.56,
-      width: isCrit ? 76 : 56, dmg, isCrit, hasHit: false
+      x: tip.x, y: tip.y, angle: beamAngle,
+      age: 0, chargeDur: 0.21, fireDur: 0.56,
+      width: isCrit ? 74 : 54, dmg, isCrit, hasHit: false
     });
-    spawnBurst(originX, beamY, '#fbbf24', 22, 190, 0);
+    spawnBurst(tip.x, tip.y, '#fbbf24', 22, 190, 0);
   }
 
-  /* ---------- Ominous Prowling & Striding Movement ---------- */
+  /* ---------- Seamless Flying & Turn-to-Face-Player / Face-Enemy Kinematics ---------- */
   function updateDemonMovement(dt, aliveMobs) {
     const d = ARENA.demon;
     const t = ARENA.time;
+    d.flightPhase += dt;
 
     const front = aliveMobs[0];
-    let desiredX = DEMON_HOME_X + Math.sin(t * 0.85) * 26;
-    if (front) {
-      if (front.x > 520) desiredX = 200 + Math.sin(t * 1.05) * 18;
-      else if (front.x < d.x + 150) desiredX = 126 + Math.sin(t * 1.3) * 15;
-      else desiredX = 164 + Math.sin(t * 1.0) * 22;
+    const orbThreat = front && front.x < ORB_MELEE_STOP_X + 125;
+
+    // 1. Choose smooth aerial flight target (gliding & swooping around the upper-left/mid sky above the Orb)
+    let targetX = WIZARD_HOME_X + Math.sin(t * 0.78) * 78 + Math.cos(t * 0.42) * 26;
+    let targetY = WIZARD_HOME_Y + Math.sin(t * 1.45) * 34;
+
+    if (d.castTimer > 0) {
+      if (d.castType === 'fireball') {
+        // Soar upward to open sky portals
+        targetX = Math.max(150, Math.min(255, d.x));
+        targetY = 108;
+      } else if (d.castType === 'spikes') {
+        // Swoop lower to crack the ground
+        targetX = 228;
+        targetY = 178;
+      } else if (d.castType === 'laser') {
+        // Steady high-mid firing stance angled across the enemy lane
+        targetX = 188;
+        targetY = 152;
+      }
+    } else if (orbThreat) {
+      // Swoop defensively right over the Sanctum Orb!
+      targetX = ORB_X + 54 + Math.sin(t * 1.8) * 22;
+      targetY = 166 + Math.cos(t * 2.1) * 14;
+    } else if (front && front.x > 520) {
+      // Glide further out across the arena with menacing freedom
+      targetX = 236 + Math.sin(t * 0.92) * 76;
+      targetY = 142 + Math.sin(t * 1.55) * 34;
     }
-    desiredX = Math.max(DEMON_MIN_X, Math.min(DEMON_MAX_X, desiredX));
 
-    const dx = desiredX - d.x;
-    const desiredVx = Math.max(-70, Math.min(70, dx * 2.3));
-    d.vx += (desiredVx - d.vx) * Math.min(1, dt * 5.8);
-    d.x = Math.max(DEMON_MIN_X, Math.min(DEMON_MAX_X, d.x + d.vx * dt));
+    targetX = Math.max(WIZARD_MIN_X, Math.min(WIZARD_MAX_X, targetX));
+    targetY = Math.max(WIZARD_MIN_Y, Math.min(WIZARD_MAX_Y, targetY));
 
-    const speedRatio = Math.abs(d.vx) / 55;
-    d.stridePhase += dt * (1.7 + speedRatio * 5.0);
+    // Smooth aerial steering with weightless momentum
+    const desiredVx = Math.max(-135, Math.min(135, (targetX - d.x) * 2.6));
+    const desiredVy = Math.max(-95, Math.min(95, (targetY - d.y) * 3.0));
+    d.vx += (desiredVx - d.vx) * Math.min(1, dt * 4.8);
+    d.vy += (desiredVy - d.vy) * Math.min(1, dt * 5.2);
+    d.x = Math.max(WIZARD_MIN_X, Math.min(WIZARD_MAX_X, d.x + d.vx * dt));
+    d.y = Math.max(WIZARD_MIN_Y, Math.min(WIZARD_MAX_Y, d.y + d.vy * dt));
 
-    const stompSign = Math.sin(d.stridePhase) >= 0 ? 1 : -1;
-    if (stompSign !== d.lastStompSign && speedRatio > 0.3) {
-      d.lastStompSign = stompSign;
-      spawnBurst(d.x + (stompSign > 0 ? 20 : -16), FLOOR_Y + 4, '#a8a29e', 3, 42, 160);
+    // 2. Seamless facing turn:
+    //    - Facing = 1.0 (facing RIGHT toward enemies) whenever typing, casting, or mobs threaten the Orb
+    //    - Facing = 0.0 (seamlessly turning to face YOU / camera) while gliding/taunting between bursts!
+    if (d.engageTimer > 0) d.engageTimer = Math.max(0, d.engageTimer - dt);
+
+    if (d.castTimer > 0 || d.engageTimer > 0 || orbThreat) {
+      d.targetFacing = 1.0;
+    } else {
+      // Smoothly alternate between surveying the enemy wave and turning to face you mid-flight
+      d.glanceTimer -= dt;
+      if (d.glanceTimer <= 0) {
+        d.targetFacing = d.targetFacing > 0.5 ? 0.0 : 0.92;
+        d.glanceTimer = d.targetFacing < 0.5 ? (1.8 + Math.random() * 1.1) : (2.1 + Math.random() * 1.2);
+      }
+      // Also naturally turn slightly toward viewer when sweeping back left over the Orb
+      if (d.vx < -32 && d.targetFacing > 0.5 && d.glanceTimer < 0.9) {
+        d.targetFacing = 0.0;
+      }
     }
 
-    // Track nearest advancing enemy with the hooded head & single predatory eye
-    let targetAim = 0.04;
+    // Continuous smooth yaw interpolation (never snaps abruptly!)
+    d.facing += (d.targetFacing - d.facing) * Math.min(1, dt * 5.8);
+
+    // 3. Aim angle toward nearest mob
+    let targetAim = 0.22;
     if (front) {
-      const targetY = front.y - front.liftY - front.spec.size * 0.5;
-      const headY = d.y - 68;
-      targetAim = Math.max(-0.32, Math.min(0.32, Math.atan2(targetY - headY, Math.max(60, front.x - d.x))));
+      const mobY = front.y - front.liftY - front.spec.size * 0.48;
+      targetAim = Math.max(-0.22, Math.min(0.55, Math.atan2(mobY - d.y, Math.max(80, front.x - d.x))));
     }
     d.aimAngle += (targetAim - d.aimAngle) * Math.min(1, dt * 7);
 
+    // 4. Flight banking lean, recoil, lunge & cape whip decay
     d.lungeX *= Math.pow(0.03, dt);
     d.recoil = Math.max(0, d.recoil - dt * 58);
-    d.capeWhip = Math.max(0, d.capeWhip - dt * 1.9);
+    d.capeWhip = Math.max(0, d.capeWhip - dt * 1.85);
 
-    let targetDrop = 0;
-    let targetLean = 0.09 + (d.vx / 90) * 0.1;
+    const bankLean = Math.max(-0.22, Math.min(0.22, d.vx * 0.0021));
+    let castLean = 0;
     if (d.castTimer > 0) {
       const env = Math.sin((1 - d.castTimer / Math.max(0.01, d.castDuration)) * Math.PI);
-      if (d.castType === 'spikes') {
-        targetDrop = 14 * env;
-        targetLean = 0.22 * env;
-      } else if (d.castType === 'fireball') {
-        targetDrop = -16 * env;
-        targetLean = -0.08 * env;
-      } else if (d.castType === 'laser') {
-        targetDrop = 5 * env;
-        targetLean = 0.18 * env;
-      }
+      if (d.castType === 'spikes') castLean = 0.18 * env;
+      else if (d.castType === 'fireball') castLean = -0.1 * env;
+      else if (d.castType === 'laser') castLean = 0.14 * env;
     }
-    d.bodyDrop += (targetDrop - d.bodyDrop) * Math.min(1, dt * 10);
-    d.lean += (targetLean - d.lean) * Math.min(1, dt * 9);
+    d.lean += ((bankLean + castLean) - d.lean) * Math.min(1, dt * 7.5);
   }
 
   /* ---------- Simulation Step (60 FPS) ---------- */
@@ -1331,8 +1434,16 @@
     ARENA.dimmer += (ARENA.dimmerTarget - ARENA.dimmer) * Math.min(1, dt * 8);
     ARENA.dimmerTarget = Math.max(0, ARENA.dimmerTarget - dt * 1.15);
 
+    // Sanctum Orb animations
+    const orb = ARENA.orb;
+    orb.ringAngle += dt * (0.9 + Math.min(2.2, APP.raid.combo * 0.18));
+    orb.hitFlash = Math.max(0, orb.hitFlash - dt);
+    orb.healPulse = Math.max(0, orb.healPulse - dt);
+    orb.shake = Math.max(0, orb.shake - dt);
+    orb.tetherAlpha = Math.max(0.18, orb.tetherAlpha - dt * 0.85);
+
     const d = ARENA.demon;
-    d.haloAngle += dt * (0.55 + Math.min(2.8, APP.raid.combo * 0.2));
+    d.haloAngle += dt * (0.62 + Math.min(2.8, APP.raid.combo * 0.2));
     if (d.castTimer > 0) {
       d.castTimer = Math.max(0, d.castTimer - dt);
       if (d.castTimer <= 0) d.castType = 'idle';
@@ -1356,21 +1467,49 @@
       }
     }
 
-    // Ambient dark cloak mist & embers
-    if (Math.random() < dt * (18 + stormIntensity * 22)) {
-      const fromCape = Math.random() < 0.55;
-      const blown = !fromCape && Math.random() < stormIntensity * 0.65;
-      pushParticle({
-        x: fromCape ? d.x - 45 - Math.random() * 55 : (blown ? VIRTUAL_W - Math.random() * 40 : d.x + (Math.random() - 0.5) * 110),
-        y: fromCape ? FLOOR_Y - 10 - Math.random() * 90 : (blown ? Math.random() * FLOOR_Y : FLOOR_Y - Math.random() * 165),
-        vx: fromCape ? -55 - Math.random() * 45 : (blown ? -220 - Math.random() * 140 : (Math.random() - 0.5) * 24),
-        vy: fromCape ? -18 - Math.random() * 26 : (blown ? -15 + Math.random() * 35 : -30 - Math.random() * 42),
-        r: fromCape ? 2.5 + Math.random() * 4.0 : 1.4 + Math.random() * 2.4,
-        color: fromCape ? (Math.random() < 0.65 ? 'rgba(20, 10, 32, 0.7)' : '#dc2626') : (Math.random() < 0.55 ? '#d4a656' : '#ef4444'),
-        life: 0.65 + Math.random() * 0.55,
-        maxLife: 1.2,
-        gravity: -10
-      });
+    // Arcane flight dust trailing from the Wizard's floating robes & glowing particles around Orb
+    if (Math.random() < dt * (22 + stormIntensity * 22)) {
+      const r = Math.random();
+      if (r < 0.45) {
+        // Wizard robe levitation motes
+        pushParticle({
+          x: d.x + (Math.random() - 0.5) * 34,
+          y: d.y + 34 + Math.random() * 24,
+          vx: -d.vx * 0.25 + (Math.random() - 0.5) * 26,
+          vy: 14 + Math.random() * 24,
+          r: 1.5 + Math.random() * 2.5,
+          color: Math.random() < 0.5 ? '#c084fc' : '#fde68a',
+          life: 0.55 + Math.random() * 0.4,
+          maxLife: 0.95,
+          gravity: -18
+        });
+      } else if (r < 0.78) {
+        // Orb rising energy motes
+        pushParticle({
+          x: orb.x + (Math.random() - 0.5) * 44,
+          y: orb.y + 18 - Math.random() * 26,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -24 - Math.random() * 34,
+          r: 1.4 + Math.random() * 2.2,
+          color: Math.random() < 0.55 ? '#38bdf8' : '#e7c078',
+          life: 0.6 + Math.random() * 0.5,
+          maxLife: 1.1,
+          gravity: -8
+        });
+      } else {
+        // Storm embers
+        pushParticle({
+          x: VIRTUAL_W - Math.random() * 40,
+          y: Math.random() * FLOOR_Y,
+          vx: -210 - Math.random() * 140,
+          vy: -12 + Math.random() * 30,
+          r: 1.4 + Math.random() * 2.2,
+          color: Math.random() < 0.55 ? '#d4a656' : '#ef4444',
+          life: 0.7 + Math.random() * 0.5,
+          maxLife: 1.2,
+          gravity: -10
+        });
+      }
     }
 
     // Wave Spawner
@@ -1382,7 +1521,7 @@
       }
     }
 
-    // Passive Demon Lord pressure
+    // Passive Wizard defense while reading long phrases
     if (APP.raid.active && alive.length > 0) {
       ARENA.passiveTimer += dt;
       if (ARENA.passiveTimer >= 3.2) {
@@ -1411,7 +1550,7 @@
       if (rw.age >= rw.dur || rw.x > VIRTUAL_W + 40) ARENA.riftWaves.splice(i, 1);
     }
 
-    // Update Mobs
+    // Update Mobs (running directly into the Sanctum Orb!)
     const stopX = getMeleeStopX();
     for (let i = ARENA.mobs.length - 1; i >= 0; i--) {
       const m = ARENA.mobs[i];
@@ -1447,7 +1586,7 @@
 
       if (m.attackAnim > 0) {
         m.attackAnim = Math.max(0, m.attackAnim - dt);
-        m.lungeX = -Math.sin((m.attackAnim / 0.32) * Math.PI) * 26;
+        m.lungeX = -Math.sin((m.attackAnim / 0.32) * Math.PI) * 28;
         if (m.attackAnim <= 0) {
           m.lungeX = 0;
           if (m.hitFlash <= 0) m.pose = 'idle';
@@ -1464,7 +1603,7 @@
           m.attackTimer = m.attackCd;
           m.pose = 'attack';
           m.attackAnim = 0.32;
-          damageDemonLord(m.damage, m.spec.name);
+          damageSanctumOrb(m.damage, m.spec.name);
         }
       }
     }
@@ -1580,13 +1719,13 @@
       if (s.age >= s.dur) ARENA.spikes.splice(i, 1);
     }
 
-    // Update World-Splitting Void Lasers
+    // Update Angled World-Splitting Void Lasers (anchored live to flying Wizard's staff tip!)
     for (let i = ARENA.lasers.length - 1; i >= 0; i--) {
       const l = ARENA.lasers[i];
       l.age += dt;
-      const { cx, cy } = getDemonAnchor();
-      l.x = cx + 66;
-      l.y = cy - 16;
+      const tip = getStaffTipPosition();
+      l.x = tip.x;
+      l.y = tip.y;
 
       if (l.age < l.chargeDur) {
         for (let k = 0; k < 2; k++) {
@@ -1598,7 +1737,7 @@
             vx: -Math.cos(ang) * 260,
             vy: -Math.sin(ang) * 260,
             r: 2.5 + Math.random() * 2.5,
-            color: k === 0 ? '#fde047' : '#ef4444',
+            color: k === 0 ? '#fde047' : '#c084fc',
             life: 0.22, maxLife: 0.22, gravity: 0
           });
         }
@@ -1607,21 +1746,25 @@
       if (!l.hasHit && l.age >= l.chargeDur) {
         l.hasHit = true;
         d.recoil = 24;
-        d.capeWhip = 1.4;
+        d.capeWhip = 1.45;
         ARENA.hitstop = 0.075;
         ARENA.splitScar = 1.0;
+        ARENA.splitScarX = l.x;
         ARENA.splitScarY = l.y;
+        ARENA.splitScarAngle = l.angle;
         triggerFlash('#fef9c3', 0.72);
         triggerShake(l.isCrit ? 22 : 16, 0.56, 6);
 
-        spawnRealityCrack(l.x + 120, l.y - 10, -0.58, 290, '#fde047', 3, 1.6);
-        spawnRealityCrack(l.x + 320, l.y + 8, 0.42, 300, '#ef4444', 3, 1.6);
-        spawnRealityCrack(l.x + 560, l.y - 6, -0.32, 260, '#fef08a', 2, 1.5);
-        spawnGroundScar(l.x + 260, 190, 'fissure');
-        spawnGroundScar(l.x + 560, 210, 'fissure');
-        spawnRockDebris(l.x + 240, FLOOR_Y, 10, 1.35);
-        spawnRockDebris(l.x + 520, FLOOR_Y, 10, 1.35);
-        spawnRing(l.x + 14, l.y, 165, '#fde047', 1);
+        const c = Math.cos(l.angle);
+        const s = Math.sin(l.angle);
+        spawnRealityCrack(l.x + c * 150, l.y + s * 150, l.angle - 0.58, 290, '#fde047', 3, 1.6);
+        spawnRealityCrack(l.x + c * 360, l.y + s * 360, l.angle + 0.42, 300, '#ef4444', 3, 1.6);
+        spawnRealityCrack(l.x + c * 560, l.y + s * 560, l.angle - 0.32, 260, '#c084fc', 2, 1.5);
+        spawnGroundScar(Math.min(VIRTUAL_W - 140, l.x + 260), 190, 'fissure');
+        spawnGroundScar(Math.min(VIRTUAL_W - 80, l.x + 540), 210, 'fissure');
+        spawnRockDebris(Math.min(VIRTUAL_W - 140, l.x + 240), FLOOR_Y, 10, 1.35);
+        spawnRockDebris(Math.min(VIRTUAL_W - 80, l.x + 500), FLOOR_Y, 10, 1.35);
+        spawnRing(l.x + 12, l.y, 165, '#fde047', 1);
 
         getAliveMobsSorted().forEach((m) => {
           damageMob(m, l.dmg, 48, l.isCrit, '#fef08a', 195);
@@ -1631,14 +1774,16 @@
       }
 
       if (l.age >= l.chargeDur && l.age < l.chargeDur + l.fireDur && Math.random() < 0.85) {
-        const bx = l.x + Math.random() * (VIRTUAL_W - l.x);
+        const dist = 40 + Math.random() * (VIRTUAL_W - l.x);
+        const bx = l.x + Math.cos(l.angle) * dist;
+        const by = l.y + Math.sin(l.angle) * dist;
         const dir = Math.random() < 0.5 ? -1 : 1;
         pushParticle({
-          x: bx, y: l.y + dir * l.width * 0.35,
+          x: bx, y: by + dir * l.width * 0.32,
           vx: (Math.random() - 0.3) * 140,
           vy: dir * (160 + Math.random() * 190),
           r: 2 + Math.random() * 3.5,
-          color: Math.random() < 0.5 ? '#fef08a' : '#ef4444',
+          color: Math.random() < 0.5 ? '#fef08a' : '#c084fc',
           life: 0.3, maxLife: 0.3, gravity: 120
         });
       }
@@ -1684,15 +1829,16 @@
       ARENA.bgBolts[i].life -= dt;
       if (ARENA.bgBolts[i].life <= 0) ARENA.bgBolts.splice(i, 1);
     }
+    // Lifesteal wisps arrive at the Sanctum Orb
     for (let i = ARENA.wisps.length - 1; i >= 0; i--) {
       const w = ARENA.wisps[i];
       w.t += dt / w.dur;
       const u = Math.min(1, w.t);
       const inv = 1 - u;
-      w.x = inv * inv * w.startX + 2 * inv * u * w.ctrlX + u * u * d.x;
-      w.y = inv * inv * w.startY + 2 * inv * u * w.ctrlY + u * u * d.y;
+      w.x = inv * inv * w.startX + 2 * inv * u * w.ctrlX + u * u * orb.x;
+      w.y = inv * inv * w.startY + 2 * inv * u * w.ctrlY + u * u * orb.y;
       if (w.t >= 1) {
-        spawnBurst(d.x + 12, d.y - 8, '#4ade80', 5, 70);
+        spawnBurst(orb.x, orb.y, '#4ade80', 6, 75, 40);
         ARENA.wisps.splice(i, 1);
       }
     }
@@ -1718,7 +1864,7 @@
         const clearedPhase = APP.raid.phase;
         APP.raid.phase += 1;
         APP.raid.endlessCoinsEarned += 25;
-        healDemonLord(24, VIRTUAL_W * 0.55, FLOOR_Y - 40);
+        healSanctumOrb(24, VIRTUAL_W * 0.55, FLOOR_Y - 40);
         ARENA.spawnQueue = buildWaveQueue(APP.raid.tierCfg, APP.raid.phase);
         ARENA.totalWaveMobs = ARENA.spawnQueue.length;
         ARENA.mobsDefeatedInWave = 0;
@@ -1779,7 +1925,7 @@
     const storm = Math.min(1, APP.raid.combo / 6);
     if (storm > 0.1) {
       const stormGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H * 0.7);
-      stormGrad.addColorStop(0, `rgba(127, 29, 29, ${storm * 0.42})`);
+      stormGrad.addColorStop(0, `rgba(109, 40, 217, ${storm * 0.36})`);
       stormGrad.addColorStop(1, 'rgba(127, 29, 29, 0)');
       ctx.fillStyle = stormGrad;
       ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H * 0.7);
@@ -1804,26 +1950,21 @@
 
     drawGroundScars(ctx);
 
-    const stopX = getMeleeStopX();
-    ctx.save();
-    ctx.strokeStyle = ARENA.zenMode ? 'rgba(96, 165, 250, 0.52)' : 'rgba(212, 166, 86, 0.34)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.moveTo(stopX - 18, FLOOR_Y - 22);
-    ctx.lineTo(stopX - 18, FLOOR_Y + 28);
-    ctx.stroke();
-    ctx.restore();
+    // Subtle guardian tether connecting the flying Demon Wizard to the Sanctum Orb below
+    drawGuardianTether(ctx);
+
+    // Bottom-Left Sanctum Orb that enemies are running into!
+    drawSanctumOrb(ctx);
 
     drawGroundSpikes(ctx);
     drawRiftWaves(ctx);
 
-    // Ominous Bulky Caped Side-Facing Demon Lord (No Arms)
-    drawAncientDemonLord(ctx);
-
-    // Marching PNG Mobs
+    // Marching PNG Mobs rushing the Orb
     const sortedMobs = [...ARENA.mobs].sort((a, b) => a.y - b.y);
     sortedMobs.forEach((m) => drawMob(ctx, m));
+
+    // Flying Demon Wizard soaring overhead, seamlessly turning between enemies & viewer
+    drawFlyingDemonWizard(ctx);
 
     drawDebris(ctx);
     drawProjectiles(ctx);
@@ -1875,6 +2016,220 @@
     ctx.restore();
   }
 
+  /* ---------- Sanctum Orb & Guardian Tether Renderers ---------- */
+  function drawGuardianTether(ctx) {
+    const orb = ARENA.orb;
+    const { cx, cy } = getDemonAnchor();
+    const t = ARENA.time;
+    const alpha = Math.min(0.7, orb.tetherAlpha * 0.55);
+    if (alpha <= 0.03) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const g = ctx.createLinearGradient(orb.x, orb.y, cx, cy);
+    g.addColorStop(0, orb.hitFlash > 0 ? '#f87171' : '#38bdf8');
+    g.addColorStop(0.5, '#c084fc');
+    g.addColorStop(1, 'rgba(253, 230, 138, 0.2)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.2 + orb.healPulse * 2.5;
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -t * 36;
+    ctx.beginPath();
+    ctx.moveTo(orb.x, orb.y - orb.r * 0.6);
+    ctx.quadraticCurveTo(
+      (orb.x + cx) * 0.5 - 24,
+      (orb.y + cy) * 0.5 + Math.sin(t * 3) * 12,
+      cx,
+      cy + 26
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSanctumOrb(ctx) {
+    const orb = ARENA.orb;
+    const t = ARENA.time;
+    const hpFrac = Math.max(0, Math.min(1, APP.raid.knightHp / Math.max(1, APP.raid.knightMaxHp)));
+    const shakeX = orb.shake > 0 ? (Math.random() - 0.5) * 9 : 0;
+    const shakeY = orb.shake > 0 ? (Math.random() - 0.5) * 6 : 0;
+    const ox = orb.x + shakeX;
+    const oy = orb.y + Math.sin(t * 3.1) * 3.5 + shakeY;
+    const r = orb.r;
+
+    // Color state shifts by Orb HP
+    const isCritical = hpFrac < 0.32;
+    const isDamaged = hpFrac < 0.62 && !isCritical;
+    const coreLight = orb.hitFlash > 0 ? '#ffffff' : (isCritical ? '#fecaca' : (isDamaged ? '#fef08a' : '#e0f2fe'));
+    const midCol = orb.hitFlash > 0 ? '#ef4444' : (isCritical ? '#ef4444' : (isDamaged ? '#f59e0b' : '#38bdf8'));
+    const deepCol = isCritical ? '#450a0a' : (isDamaged ? '#451a03' : '#1e1b4b');
+
+    // 1. Floor Runic Pedestal & Ambient Pool Light
+    ctx.save();
+    const floorGlow = ctx.createRadialGradient(orb.x, FLOOR_Y + 6, 6, orb.x, FLOOR_Y + 6, 78);
+    floorGlow.addColorStop(0, orb.hitFlash > 0 ? 'rgba(239, 68, 68, 0.55)' : (ARENA.zenMode ? 'rgba(96, 165, 250, 0.55)' : 'rgba(56, 189, 248, 0.42)'));
+    floorGlow.addColorStop(0.55, 'rgba(124, 58, 237, 0.2)');
+    floorGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = floorGlow;
+    ctx.beginPath();
+    ctx.ellipse(orb.x, FLOOR_Y + 6, 78, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sculpted obsidian-gold pedestal beneath Orb
+    ctx.fillStyle = '#120d1f';
+    ctx.strokeStyle = '#d4a656';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(orb.x - 36, FLOOR_Y + 6);
+    ctx.lineTo(orb.x - 24, FLOOR_Y - 8);
+    ctx.lineTo(orb.x + 24, FLOOR_Y - 8);
+    ctx.lineTo(orb.x + 36, FLOOR_Y + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing rune band on pedestal
+    ctx.strokeStyle = midCol;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(orb.x - 20, FLOOR_Y - 1);
+    ctx.lineTo(orb.x + 20, FLOOR_Y - 1);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Back half of tilted orbiting runic ring
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate(-0.24);
+    ctx.scale(1, 0.36);
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.65)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 15, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Outer Luminous Halo around the Orb
+    ctx.save();
+    const auraR = r * 2.15 + Math.sin(t * 4.2) * 4 + orb.healPulse * 14 + orb.hitFlash * 16;
+    const aura = ctx.createRadialGradient(ox, oy, r * 0.4, ox, oy, auraR);
+    aura.addColorStop(0, orb.healPulse > 0.1 ? 'rgba(74, 222, 128, 0.55)' : (orb.hitFlash > 0 ? 'rgba(239, 68, 68, 0.65)' : 'rgba(56, 189, 248, 0.46)'));
+    aura.addColorStop(0.55, 'rgba(139, 92, 246, 0.22)');
+    aura.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(ox, oy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 4. The Sanctum Orb Sphere itself
+    ctx.save();
+    const sphereGrad = ctx.createRadialGradient(ox - r * 0.28, oy - r * 0.3, r * 0.12, ox, oy, r);
+    sphereGrad.addColorStop(0, coreLight);
+    sphereGrad.addColorStop(0.36, midCol);
+    sphereGrad.addColorStop(0.78, '#4c1d95');
+    sphereGrad.addColorStop(1, deepCol);
+    ctx.fillStyle = sphereGrad;
+    ctx.beginPath();
+    ctx.arc(ox, oy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Swirling arcane core ribbons clipped inside the glass Orb
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(ox, oy, r - 1.5, 0, Math.PI * 2);
+    ctx.clip();
+
+    for (let k = 0; k < 2; k++) {
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.rotate(orb.ringAngle * (k === 0 ? 1.2 : -0.95) + k * 1.4);
+      ctx.strokeStyle = k === 0 ? 'rgba(254, 240, 138, 0.65)' : 'rgba(224, 242, 254, 0.55)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.78, r * 0.32, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Cracks etched into the Orb when HP drops below 65%
+    if (hpFrac < 0.65) {
+      ctx.strokeStyle = isCritical ? '#fef08a' : '#fca5a5';
+      ctx.lineWidth = isCritical ? 2.0 : 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ox + 16, oy - 8);
+      ctx.lineTo(ox + 4, oy - 2);
+      ctx.lineTo(ox - 6, oy + 10);
+      if (isCritical) {
+        ctx.moveTo(ox + 4, oy - 2);
+        ctx.lineTo(ox - 12, oy - 12);
+        ctx.moveTo(ox + 2, oy + 4);
+        ctx.lineTo(ox + 14, oy + 15);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Crisp specular crystal rim
+    ctx.strokeStyle = orb.hitFlash > 0 ? '#fca5a5' : (orb.healPulse > 0.1 ? '#86efac' : '#fde68a');
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(ox, oy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Glossy glass highlight crescent
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(ox - r * 0.32, oy - r * 0.34, r * 0.28, r * 0.14, -0.65, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 5. Front half of tilted orbiting golden ring + orbiting jewel
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate(-0.24);
+    ctx.scale(1, 0.36);
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 15, 0, Math.PI);
+    ctx.stroke();
+    const jewelAng = orb.ringAngle * 1.4;
+    if (Math.sin(jewelAng) >= 0) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(Math.cos(jewelAng) * (r + 15), Math.sin(jewelAng) * (r + 15), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 6. Protective Ward Dome (bright in Zen Mode or on hit impact)
+    const domeAlpha = ARENA.zenMode ? 0.55 : (orb.hitFlash > 0 ? orb.hitFlash * 0.9 : 0.16);
+    if (domeAlpha > 0.05) {
+      ctx.save();
+      ctx.strokeStyle = ARENA.zenMode
+        ? `rgba(96, 165, 250, ${domeAlpha})`
+        : (orb.hitFlash > 0 ? `rgba(248, 113, 113, ${domeAlpha})` : `rgba(212, 166, 86, ${domeAlpha})`);
+      ctx.lineWidth = ARENA.zenMode ? 2.6 : 1.8;
+      ctx.setLineDash(ARENA.zenMode ? [] : [5, 5]);
+      ctx.beginPath();
+      ctx.arc(orb.x, FLOOR_Y - 24, r + 24, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 7. Compact diegetic HP bar right under the pedestal
+    const barW = 68;
+    const barH = 5;
+    const bx = orb.x - barW / 2;
+    const by = FLOOR_Y + 12;
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 12, 20, 0.9)';
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    ctx.fillStyle = isCritical ? '#ef4444' : (isDamaged ? '#f59e0b' : '#38bdf8');
+    ctx.fillRect(bx, by, barW * hpFrac, barH);
+    ctx.restore();
+  }
+
   /* ---------- Atmospheric & World-Split Renderers ---------- */
   function drawBackgroundBolts(ctx) {
     ARENA.bgBolts.forEach((b) => {
@@ -1921,19 +2276,20 @@
   function drawHorizonSplitScar(ctx) {
     if (ARENA.splitScar <= 0.02) return;
     const a = ARENA.splitScar;
-    const y = ARENA.splitScarY;
-    const startX = ARENA.demon.x + 56;
-    ctx.save();
-    ctx.globalAlpha = a * 0.85;
     const h = 3 + a * 18;
-    const g = ctx.createLinearGradient(0, y - h, 0, y + h);
+    const beamLen = VIRTUAL_W + 140;
+    ctx.save();
+    ctx.translate(ARENA.splitScarX, ARENA.splitScarY);
+    ctx.rotate(ARENA.splitScarAngle);
+    ctx.globalAlpha = a * 0.85;
+    const g = ctx.createLinearGradient(0, -h, 0, h);
     g.addColorStop(0, 'rgba(239, 68, 68, 0)');
     g.addColorStop(0.5, 'rgba(254, 240, 138, 0.9)');
     g.addColorStop(1, 'rgba(239, 68, 68, 0)');
     ctx.fillStyle = g;
-    ctx.fillRect(startX, y - h, VIRTUAL_W - startX + 20, h * 2);
+    ctx.fillRect(0, -h, beamLen, h * 2);
     ctx.fillStyle = '#05020a';
-    ctx.fillRect(startX, y - Math.max(1, h * 0.25), VIRTUAL_W - startX + 20, Math.max(2, h * 0.5));
+    ctx.fillRect(0, -Math.max(1, h * 0.25), beamLen, Math.max(2, h * 0.5));
     ctx.restore();
   }
 
@@ -2005,7 +2361,7 @@
       ctx.strokeStyle = g;
       ctx.lineWidth = 8 * fade + 2;
       ctx.beginPath();
-      ctx.moveTo(Math.max(ARENA.demon.x + 35, rw.x - 180), FLOOR_Y + 5);
+      ctx.moveTo(Math.max(ORB_X + 35, rw.x - 180), FLOOR_Y + 5);
       ctx.lineTo(rw.x, FLOOR_Y + 5);
       ctx.stroke();
       ctx.restore();
@@ -2031,506 +2387,456 @@
     });
   }
 
-  /* ---------- Ominous Bulky Caped Side-Facing Demon Lord (Armless) ---------- */
-  function drawBulkySegment(ctx, x1, y1, x2, y2, r1, r2, isBack) {
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-    const midX = (x1 + x2) * 0.5;
-    const midY = (y1 + y2) * 0.5;
-    const bulge = Math.max(r1, r2) * 1.15;
-
-    ctx.save();
-    const grad = ctx.createLinearGradient(
-      midX + nx * bulge, midY + ny * bulge,
-      midX - nx * bulge, midY - ny * bulge
-    );
-    if (isBack) {
-      grad.addColorStop(0, '#221224');
-      grad.addColorStop(0.55, '#120918');
-      grad.addColorStop(1, '#07040b');
-    } else {
-      grad.addColorStop(0, '#3e2236');
-      grad.addColorStop(0.45, '#1f1022');
-      grad.addColorStop(1, '#0b0612');
-    }
-    ctx.fillStyle = grad;
-    ctx.strokeStyle = isBack ? '#6b4f28' : '#c99b4e';
-    ctx.lineWidth = isBack ? 1.4 : 1.9;
-    ctx.beginPath();
-    ctx.moveTo(x1 + nx * r1, y1 + ny * r1);
-    ctx.quadraticCurveTo(midX + nx * bulge, midY + ny * bulge, x2 + nx * r2, y2 + ny * r2);
-    ctx.lineTo(x2 - nx * r2, y2 - ny * r2);
-    ctx.quadraticCurveTo(midX - nx * (bulge * 0.85), midY - ny * (bulge * 0.85), x1 - nx * r1, y1 - ny * r1);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawBulkyLeg(ctx, hipX, hipY, footX, footY, isBack) {
-    const midX = (hipX + footX) * 0.5 + 14;
-    const midY = (hipY + footY) * 0.5 - 4;
-    const thighR = isBack ? 16 : 19;
-    const shinR = isBack ? 13 : 15.5;
-
-    drawBulkySegment(ctx, hipX, hipY, midX, midY, thighR, shinR * 0.95, isBack);
-    drawBulkySegment(ctx, midX, midY, footX, footY - 8, shinR * 1.05, shinR * 0.82, isBack);
-
-    ctx.save();
-    ctx.fillStyle = isBack ? '#180d1e' : '#2c1730';
-    ctx.strokeStyle = isBack ? '#7a5c30' : '#d4a656';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(midX - 5, midY - 11);
-    ctx.lineTo(midX + 14, midY - 4);
-    ctx.lineTo(midX + 6, midY + 11);
-    ctx.lineTo(midX - 8, midY + 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Heavy armored sabaton facing strictly RIGHT
-    ctx.fillStyle = isBack ? '#100816' : '#1b0f22';
-    ctx.strokeStyle = isBack ? '#6e522a' : '#d4a656';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(footX - 14, footY - 10);
-    ctx.lineTo(footX + 14, footY - 10);
-    ctx.lineTo(footX + 29, footY + 2);
-    ctx.lineTo(footX - 16, footY + 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawOrbitingSigils(ctx) {
+  /* ---------- Flying Arcane Demon Wizard Renderer (Seamless Front <-> Enemy Facing) ---------- */
+  function drawSigilLayer(ctx, wantFront) {
     const t = ARENA.time;
     const d = ARENA.demon;
+    const f = d.facing;
     for (let i = 0; i < SIGIL_SLOTS.length; i++) {
       const s = getSigilPosition(i);
-      const glow = Math.max(s.pulse, d.eyeFlare * 0.65);
+      const isFront = s.z >= 0;
+      if (isFront !== wantFront) continue;
 
+      const glow = Math.max(s.pulse, d.eyeFlare * 0.65);
       ctx.save();
       ctx.translate(s.x, s.y);
 
-      // Outer crimson-gold aura
       const g = ctx.createRadialGradient(0, 0, 1, 0, 0, s.r * 1.9);
       g.addColorStop(0, glow > 0.25 ? '#fef9c3' : 'rgba(251, 191, 36, 0.85)');
-      g.addColorStop(0.45, glow > 0.25 ? 'rgba(239, 68, 68, 0.85)' : 'rgba(185, 28, 28, 0.4)');
-      g.addColorStop(1, 'rgba(185, 28, 28, 0)');
+      g.addColorStop(0.45, glow > 0.25 ? 'rgba(192, 132, 252, 0.85)' : 'rgba(147, 51, 234, 0.42)');
+      g.addColorStop(1, 'rgba(147, 51, 234, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(0, 0, s.r * 1.9, 0, Math.PI * 2);
       ctx.fill();
 
-      // Tilted side-profile arcane ring facing right
-      ctx.scale(0.48, 1);
+      ctx.scale(1 - f * 0.48, 1);
       ctx.rotate(t * (i % 2 === 0 ? 2.2 : -2.2) + i);
       ctx.strokeStyle = glow > 0.25 ? '#fef08a' : '#d4a656';
-      ctx.lineWidth = 1.8 + glow * 1.6;
+      ctx.lineWidth = 1.8 + glow * 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, s.r, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Inner diamond shard
       ctx.fillStyle = glow > 0.25 ? '#ffffff' : '#fbbf24';
       ctx.beginPath();
-      ctx.moveTo(0, -s.r * 0.45);
-      ctx.lineTo(s.r * 0.45, 0);
-      ctx.lineTo(0, s.r * 0.45);
-      ctx.lineTo(-s.r * 0.45, 0);
+      ctx.moveTo(0, -s.r * 0.42);
+      ctx.lineTo(s.r * 0.42, 0);
+      ctx.lineTo(0, s.r * 0.42);
+      ctx.lineTo(-s.r * 0.42, 0);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
   }
 
-  function drawAncientDemonLord(ctx) {
+  function drawLevitatingWizardStaff(ctx, cx, cy, f, d, t) {
+    const staffX = cx + 34 + f * 18;
+    const staffY = cy + 2 - f * 4 + Math.sin(t * 3.4 + 0.7) * 4;
+    const staffAngle = -0.32 * (1 - f) + (d.aimAngle * 0.55 - 0.12) * f;
+    const glow = Math.max(d.eyeFlare, d.castTimer > 0 ? 0.85 : 0);
+
+    ctx.save();
+    ctx.translate(staffX, staffY);
+    ctx.rotate(staffAngle);
+
+    // Ornate dark obsidian-gold twisted wizard staff shaft
+    const shaftGrad = ctx.createLinearGradient(0, -44, 0, 56);
+    shaftGrad.addColorStop(0, '#fde68a');
+    shaftGrad.addColorStop(0.25, '#4c1d95');
+    shaftGrad.addColorStop(0.75, '#1e102b');
+    shaftGrad.addColorStop(1, '#d4a656');
+    ctx.strokeStyle = shaftGrad;
+    ctx.lineWidth = 4.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 54);
+    ctx.quadraticCurveTo(-4, 10, 0, -42);
+    ctx.stroke();
+
+    // Gold spiral grip trim
+    ctx.strokeStyle = '#e7c078';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-2, 18); ctx.lineTo(2, 10);
+    ctx.moveTo(-2, 4);  ctx.lineTo(2, -4);
+    ctx.moveTo(-2, -10); ctx.lineTo(2, -18);
+    ctx.stroke();
+
+    // Crescent-horned arcane crown at top of staff
+    ctx.fillStyle = '#1d102a';
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -34);
+    ctx.quadraticCurveTo(-18, -42, -11, -60);
+    ctx.quadraticCurveTo(-7, -46, 0, -43);
+    ctx.quadraticCurveTo(7, -46, 11, -60);
+    ctx.quadraticCurveTo(18, -42, 0, -34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Blazing levitating Arcane Star Crystal inside the crescent
+    const gemR = 8.5 + glow * 5.5;
+    const gg = ctx.createRadialGradient(0, -50, 1, 0, -50, gemR * 2.4);
+    gg.addColorStop(0, '#ffffff');
+    gg.addColorStop(0.32, '#fef08a');
+    gg.addColorStop(0.62, glow > 0.3 ? 'rgba(239, 68, 68, 0.85)' : 'rgba(168, 85, 247, 0.78)');
+    gg.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath();
+    ctx.arc(0, -50, gemR * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -50 - gemR * 0.8);
+    ctx.lineTo(gemR * 0.55, -50);
+    ctx.lineTo(0, -50 + gemR * 0.8);
+    ctx.lineTo(-gemR * 0.55, -50);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawFlyingDemonWizard(ctx) {
     const t = ARENA.time;
     const d = ARENA.demon;
     const { cx, cy } = getDemonAnchor();
+    const f = Math.max(0, Math.min(1, d.facing)); // 0 = facing YOU, 1 = facing RIGHT at enemies
     const comboPower = Math.min(1, APP.raid.combo / 6);
-    const moveFactor = Math.min(1, Math.abs(d.vx) / 38);
-    const whip = 1 + d.capeWhip * 1.35 + comboPower * 0.45;
-    const windShift = 22 + d.capeWhip * 34 + Math.max(0, d.vx * 0.35) + d.lungeX * 0.65;
+    const whip = 1 + d.capeWhip * 1.2 + comboPower * 0.4;
+    const trailX = -d.vx * 0.24 - f * 26 - d.capeWhip * 24;
 
-    // 1. Massive Ominous Ground Shadow stretching under his giant cape
+    // 1. Soft aerial shadow cast onto the arena floor directly below the flying wizard
     ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
+    const altitude = Math.max(20, FLOOR_Y - cy);
+    const shScale = Math.max(0.42, 1 - altitude * 0.0028);
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.42 * shScale})`;
     ctx.beginPath();
-    ctx.ellipse(cx - 12, FLOOR_Y + 7, 108, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, FLOOR_Y + 6, 52 * shScale, 10 * shScale, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // 2. Dark Pulsing Sovereign Aura
+    // 2. Ethereal Arcane Wizard Aura
     ctx.save();
-    const auraR = 128 + comboPower * 30 + Math.sin(t * 2.8) * 9 + d.eyeFlare * 46;
-    const aura = ctx.createRadialGradient(cx + 4, cy - 16, 16, cx + 4, cy - 16, auraR);
-    aura.addColorStop(0, d.castType === 'laser' ? 'rgba(254, 240, 138, 0.52)' : 'rgba(185, 28, 28, 0.42)');
-    aura.addColorStop(0.5, 'rgba(68, 16, 102, 0.32)');
+    const auraR = 88 + comboPower * 24 + Math.sin(t * 3.1) * 7 + d.eyeFlare * 36;
+    const aura = ctx.createRadialGradient(cx, cy - 8, 12, cx, cy - 8, auraR);
+    aura.addColorStop(0, d.castType === 'laser' ? 'rgba(254, 240, 138, 0.5)' : 'rgba(147, 51, 234, 0.36)');
+    aura.addColorStop(0.5, 'rgba(185, 28, 28, 0.22)');
     aura.addColorStop(1, 'rgba(10, 14, 24, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(cx + 4, cy - 16, auraR, 0, Math.PI * 2);
+    ctx.arc(cx, cy - 8, auraR, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // 3. Tilted Ancient Runic Halo behind his towering mantle
+    // 3. Perspective-Morphing Ancient Arcane Halo behind the Wizard
+    //    (Full circle when facing YOU [f=0], smoothly tilts to 3/4 ellipse as he turns toward enemies [f=1]!)
     ctx.save();
-    ctx.translate(cx - 14, cy - 48);
-    ctx.rotate(-0.2 + d.lean * 0.35);
-    ctx.scale(0.58, 1);
+    ctx.translate(cx - f * 10, cy - 26);
+    ctx.rotate(-f * 0.16 + d.lean * 0.4);
+    ctx.scale(1 - f * 0.38, 1);
 
     ctx.save();
     ctx.rotate(d.haloAngle);
     ctx.strokeStyle = 'rgba(212, 166, 86, 0.65)';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.arc(0, 0, 72, 0, Math.PI * 2);
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.stroke();
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      ctx.fillStyle = i % 2 === 0 ? '#fde68a' : '#ef4444';
+      ctx.fillStyle = i % 2 === 0 ? '#fde68a' : '#c084fc';
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 72, Math.sin(a) * 72, 3.6 + comboPower * 1.4, 0, Math.PI * 2);
+      ctx.arc(Math.cos(a) * 56, Math.sin(a) * 56, 2.8 + comboPower * 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
 
     ctx.save();
-    ctx.rotate(-d.haloAngle * 0.7);
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.52)';
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([10, 6]);
+    ctx.rotate(-d.haloAngle * 0.72);
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.5)';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.arc(0, 0, 90, 0, Math.PI * 2);
+    ctx.arc(0, 0, 68, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
     ctx.restore();
 
-    // 4. Giant Far-Side Under-Cape (deep crimson-black inner shadow sweeping far LEFT)
-    const w1 = Math.sin(t * 3.2 * whip) * (9 + d.capeWhip * 10);
-    const w2 = Math.sin(t * 3.9 * whip + 1.3) * (8 + d.capeWhip * 9);
-    const w3 = Math.sin(t * 2.9 * whip + 2.6) * (10 + d.capeWhip * 10);
+    // 4. Rear Orbiting Sigils (behind wizard)
+    drawSigilLayer(ctx, false);
 
-    ctx.save();
-    const backCapeGrad = ctx.createLinearGradient(cx - 120 - windShift, cy - 50, cx + 40, FLOOR_Y);
-    backCapeGrad.addColorStop(0, '#3a0a18');
-    backCapeGrad.addColorStop(0.55, '#190512');
-    backCapeGrad.addColorStop(1, '#07030a');
-    ctx.fillStyle = backCapeGrad;
-    ctx.beginPath();
-    ctx.moveTo(cx + 22, cy - 54);
-    ctx.quadraticCurveTo(cx - 56 - windShift * 0.65, cy - 18, cx - 108 - windShift + w1, FLOOR_Y - 18);
-    ctx.lineTo(cx - 72 - windShift * 0.6 + w2, FLOOR_Y - 4);
-    ctx.lineTo(cx - 34 + w3 * 0.6, FLOOR_Y - 14);
-    ctx.lineTo(cx + 32, FLOOR_Y - 12);
-    ctx.quadraticCurveTo(cx + 46, cy + 10, cx + 38, cy - 42);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // 5. Heavy Armored Striding Legs peeking beneath the massive cloak
-    const strideR = Math.sin(d.stridePhase) * 19 * (0.28 + moveFactor * 0.72);
-    const liftR = Math.max(0, Math.cos(d.stridePhase)) * 11 * moveFactor;
-    const strideL = -strideR;
-    const liftL = Math.max(0, -Math.cos(d.stridePhase)) * 11 * moveFactor;
-
-    drawBulkyLeg(ctx, cx + 18, cy + 30, cx + 26 + strideR, FLOOR_Y - liftR, true);
-    drawBulkyLeg(ctx, cx - 12, cy + 32, cx - 16 + strideL, FLOOR_Y - liftL, false);
-
-    // 6. Hulking Armored Chest & Broad Side-Facing Torso (under parted front cloak)
+    // 5. Wizard Body Group (with smooth aerial banking tilt)
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(d.lean);
 
-    // Broad obsidian-iron chest projecting RIGHT
-    const chestGrad = ctx.createLinearGradient(-20, -58, 56, 36);
-    chestGrad.addColorStop(0, '#361f34');
-    chestGrad.addColorStop(0.45, '#190e20');
-    chestGrad.addColorStop(1, '#08040e');
-    ctx.fillStyle = chestGrad;
-    ctx.strokeStyle = d.eyeFlare > 0.4 ? '#fef08a' : '#d4a656';
-    ctx.lineWidth = 2.4;
+    const w1 = Math.sin(t * 3.6 * whip) * (6 + d.capeWhip * 8);
+    const w2 = Math.sin(t * 4.2 * whip + 1.4) * (6 + d.capeWhip * 7);
+    const w3 = Math.sin(t * 3.2 * whip + 2.7) * (7 + d.capeWhip * 8);
+
+    // 5A. Billowing Outer Arcane Wizard Cape (smoothly shifts symmetrically when facing you -> sweeps left when facing right)
+    ctx.save();
+    const capeLeftX = -46 + trailX * 0.85 - f * 16;
+    const capeRightX = 46 - f * 22 + trailX * 0.25;
+    const capeGrad = ctx.createLinearGradient(capeLeftX, -36, capeRightX, 78);
+    capeGrad.addColorStop(0, '#311044');
+    capeGrad.addColorStop(0.5, '#190926');
+    capeGrad.addColorStop(1, 'rgba(11, 7, 22, 0.35)');
+    ctx.fillStyle = capeGrad;
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.55)';
+    ctx.lineWidth = 1.8;
+
     ctx.beginPath();
-    ctx.moveTo(-34, -56);
-    ctx.lineTo(22, -60);
-    ctx.lineTo(54, -36);   // massive barrel-chested front profile
-    ctx.lineTo(48, 4);
-    ctx.lineTo(34, 38);
-    ctx.lineTo(-18, 44);
-    ctx.lineTo(-42, 10);
+    ctx.moveTo(-26 - f * 6, -30);
+    ctx.quadraticCurveTo(capeLeftX - 8, 12, capeLeftX + w1, 68);
+    ctx.lineTo(-14 + trailX * 0.45 + w2, 58);
+    ctx.lineTo(0 + trailX * 0.35 + w3, 74);
+    ctx.lineTo(18 + trailX * 0.25 + w2 * 0.8, 58);
+    ctx.lineTo(capeRightX + w1 * 0.6, 66);
+    ctx.quadraticCurveTo(36 - f * 8, 12, 26 + f * 4, -30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 5B. Layered Starry-Void Wizard Robes (floating tapered silhouette — zero walking legs!)
+    ctx.save();
+    const robeGrad = ctx.createLinearGradient(-32, -34, 34, 68);
+    robeGrad.addColorStop(0, '#2a123d');
+    robeGrad.addColorStop(0.45, '#160b24');
+    robeGrad.addColorStop(1, '#090512');
+    ctx.fillStyle = robeGrad;
+    ctx.strokeStyle = d.eyeFlare > 0.4 ? '#fef08a' : '#d4a656';
+    ctx.lineWidth = 2.0;
+
+    ctx.beginPath();
+    ctx.moveTo(-24 - f * 4, -30);
+    ctx.lineTo(24 + f * 4, -30);
+    ctx.quadraticCurveTo(30 + f * 4, 10, 22 + trailX * 0.28 + w2 * 0.5, 58);
+    ctx.lineTo(6 + trailX * 0.34 + w3 * 0.6, 68);
+    ctx.lineTo(-12 + trailX * 0.42 + w1 * 0.6, 56);
+    ctx.lineTo(-28 + trailX * 0.5 + w2 * 0.6, 64);
+    ctx.quadraticCurveTo(-30, 12, -24 - f * 4, -30);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Glowing molten armor seams across his thick chest
-    ctx.strokeStyle = d.eyeFlare > 0.35 ? '#fef08a' : '#f97316';
-    ctx.lineWidth = 2.2;
+    // Golden Arcane Stole / Center Sash (smoothly slides from center x=0 to right x=+14 as he turns!)
+    const centerShift = f * 14;
+    ctx.strokeStyle = '#e7c078';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.moveTo(22, -46); ctx.lineTo(30, -14); ctx.lineTo(22, 26);
-    ctx.moveTo(6, -24);  ctx.lineTo(30, -14); ctx.lineTo(50, -18);
-    ctx.moveTo(4, 2);    ctx.lineTo(26, 6);   ctx.lineTo(44, 0);
+    ctx.moveTo(centerShift - 5, -28);
+    ctx.quadraticCurveTo(centerShift - 2 + trailX * 0.12, 16, centerShift - 4 + trailX * 0.32 + w3 * 0.4, 62);
+    ctx.moveTo(centerShift + 5, -28);
+    ctx.quadraticCurveTo(centerShift + 7 + trailX * 0.12, 16, centerShift + 5 + trailX * 0.3 + w3 * 0.4, 60);
     ctx.stroke();
 
-    // Pulsing Abyssal Core Gem on forward-facing right chest
-    const coreX = 32;
-    const coreY = -16;
-    const coreR = 13 + comboPower * 3.5 + Math.sin(t * 4.4) * 2.2 + d.eyeFlare * 7;
+    // Pulsing Arcane Medallion / Focus Core on his wizard chest
+    const coreX = centerShift;
+    const coreY = -8;
+    const coreR = 8.5 + comboPower * 2.5 + Math.sin(t * 4.5) * 1.8 + d.eyeFlare * 5;
     const coreGrad = ctx.createRadialGradient(coreX, coreY, 1, coreX, coreY, coreR * 2.1);
     coreGrad.addColorStop(0, '#ffffff');
-    coreGrad.addColorStop(0.28, '#fef08a');
-    coreGrad.addColorStop(0.58, '#ef4444');
-    coreGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    coreGrad.addColorStop(0.32, '#fef08a');
+    coreGrad.addColorStop(0.62, '#a855f7');
+    coreGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(coreX, coreY, coreR * 2.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // 7. Towering Spiked Collar / Mantle rising behind his hooded head
-    const collarGrad = ctx.createLinearGradient(-46, -98, 22, -32);
-    collarGrad.addColorStop(0, '#2c112b');
-    collarGrad.addColorStop(0.55, '#15081d');
-    collarGrad.addColorStop(1, '#09040e');
-    ctx.fillStyle = collarGrad;
-    ctx.strokeStyle = '#d4a656';
-    ctx.lineWidth = 2.2;
+    // High Ornate Wizard Shoulder Mantle / Spiked Collar
+    const mantleGrad = ctx.createLinearGradient(-34, -40, 34, -14);
+    mantleGrad.addColorStop(0, '#3b1552');
+    mantleGrad.addColorStop(0.5, '#1e0d2e');
+    mantleGrad.addColorStop(1, '#3b1552');
+    ctx.fillStyle = mantleGrad;
+    ctx.strokeStyle = '#e7c078';
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(-36, -50);
-    ctx.quadraticCurveTo(-52, -82, -26, -104); // towering ominous collar peak
-    ctx.quadraticCurveTo(-6, -86, 12, -74);
-    ctx.lineTo(28, -52);
-    ctx.lineTo(-22, -40);
+    ctx.moveTo(-34 - f * 3, -24);
+    ctx.quadraticCurveTo(-28, -44, -10 + centerShift * 0.3, -34);
+    ctx.lineTo(centerShift, -20);
+    ctx.lineTo(12 + centerShift * 0.4, -34);
+    ctx.quadraticCurveTo(30, -44, 34 - f * 2, -24);
+    ctx.quadraticCurveTo(centerShift, -12, -34 - f * 3, -24);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
 
-    // 8. Ominous STRICT SIDE-PROFILE Hooded & Horned Head (Looking 100% RIGHT at Enemies!)
+    // 5C. Demon Wizard Head, Seamless Turning Eyes & Iconic Wide-Brimmed Pointed Hat!
     ctx.save();
-    ctx.translate(22, -70);
-    ctx.rotate(d.aimAngle * 0.5);
+    ctx.translate(f * 5, -46);
+    ctx.rotate(d.aimAngle * 0.25 * f);
 
-    // Far-side sweeping dark obsidian horn (offset slightly behind & further right for side-profile depth)
-    ctx.fillStyle = '#140b1d';
-    ctx.strokeStyle = '#9c783c';
+    // Shadowed Wizard Face / Hooded Visage
+    ctx.fillStyle = '#07030d';
+    ctx.strokeStyle = '#c99b4e';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(4, -14);
-    ctx.quadraticCurveTo(30, -34, 38, -58);
-    ctx.quadraticCurveTo(20, -36, -2, -22);
-    ctx.closePath();
+    ctx.ellipse(0, 2, 18 - f * 2, 19, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Deep Shadowed Sovereign Hood & Sharp Profile Visor facing strictly RIGHT
-    const hoodGrad = ctx.createLinearGradient(-32, -28, 30, 18);
-    hoodGrad.addColorStop(0, '#29102c');
-    hoodGrad.addColorStop(0.55, '#130719');
-    hoodGrad.addColorStop(1, '#06020a');
-    ctx.fillStyle = hoodGrad;
-    ctx.strokeStyle = '#d4a656';
-    ctx.lineWidth = 2.2;
+    // Glowing Mystic Ethereal Beard / Void Energy Wisps beneath chin
+    ctx.save();
+    const wispGrad = ctx.createLinearGradient(0, 14, -f * 10, 38);
+    wispGrad.addColorStop(0, 'rgba(192, 132, 252, 0.72)');
+    wispGrad.addColorStop(0.5, 'rgba(253, 230, 138, 0.45)');
+    wispGrad.addColorStop(1, 'rgba(147, 51, 234, 0)');
+    ctx.fillStyle = wispGrad;
     ctx.beginPath();
-    ctx.moveTo(-34, 10);                    // heavy draped hood back
-    ctx.quadraticCurveTo(-28, -28, -2, -30); // high ominous hood crown
-    ctx.quadraticCurveTo(18, -30, 34, -14);  // sharp jutting hood peak pointing RIGHT
-    ctx.lineTo(22, -6);                      // recessed dark shadow face opening
-    ctx.lineTo(26, 8);                       // armored jaw/chin guard facing RIGHT
-    ctx.lineTo(4, 18);
+    ctx.moveTo(-8 + f * 6, 14);
+    ctx.quadraticCurveTo(f * 6 + Math.sin(t * 5) * 3, 30, -2 + f * 4 + Math.sin(t * 4.2) * 5, 38);
+    ctx.quadraticCurveTo(8 + f * 6, 26, 10 + f * 5, 14);
     ctx.closePath();
     ctx.fill();
-    ctx.stroke();
+    ctx.restore();
 
-    // Pitch-black shadow void inside the right-facing hood opening
-    ctx.fillStyle = '#040108';
-    ctx.beginPath();
-    ctx.moveTo(2, -16);
-    ctx.lineTo(28, -12);
-    ctx.lineTo(22, 10);
-    ctx.lineTo(2, 12);
-    ctx.closePath();
-    ctx.fill();
+    // SEAMLESSLY TURNING EYES:
+    // f = 0 (facing YOU): symmetric fierce twin eyes at x = -7 & +7 + central arcane rune
+    // f = 1 (facing RIGHT at enemies): eyes glide smoothly to x = +5 & +14 (far eye narrows along cheek) + trailing flame!
+    const eyeL_X = -7 + f * 12;
+    const eyeR_X =  7 + f * 7.5;
+    const eyeY = 1;
 
-    // Fiery mist venting forward from beneath the hood when casting
-    if (d.eyeFlare > 0.25) {
-      const mGrad = ctx.createRadialGradient(22, 4, 1, 22, 4, 18 + d.eyeFlare * 14);
-      mGrad.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
-      mGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.55)');
-      mGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
-      ctx.fillStyle = mGrad;
+    ctx.save();
+    ctx.shadowColor = '#fbbf24';
+    ctx.shadowBlur = 12 + d.eyeFlare * 16;
+
+    // Eye flame ribbon trails behind when turning toward enemies
+    if (f > 0.2) {
+      const trGrad = ctx.createLinearGradient(eyeL_X, eyeY, eyeL_X - 18 * f, eyeY - 6);
+      trGrad.addColorStop(0, `rgba(254, 240, 138, ${f * 0.8})`);
+      trGrad.addColorStop(0.55, `rgba(192, 132, 252, ${f * 0.55})`);
+      trGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      ctx.strokeStyle = trGrad;
+      ctx.lineWidth = (2.8 + d.eyeFlare * 2.5) * f;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(22, 4, 18 + d.eyeFlare * 14, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(eyeL_X, eyeY);
+      ctx.quadraticCurveTo(eyeL_X - 9 * f, eyeY - 3 + Math.sin(t * 9) * 2, eyeL_X - (18 + d.eyeFlare * 8) * f, eyeY - 6);
+      ctx.stroke();
     }
 
-    // SINGLE Fierce Predatory Glowing Eye in Side Profile (staring strictly RIGHT at the mobs!)
-    ctx.save();
-    // Trailing glowing eye-flame ribbon streaming left into shadow
-    const trailGrad = ctx.createLinearGradient(18, -6, -12, -12);
-    trailGrad.addColorStop(0, d.eyeFlare > 0.35 ? 'rgba(254, 249, 195, 0.95)' : 'rgba(251, 191, 36, 0.8)');
-    trailGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.55)');
-    trailGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
-    ctx.strokeStyle = trailGrad;
-    ctx.lineWidth = 4 + d.eyeFlare * 3;
-    ctx.lineCap = 'round';
+    // Near / Left Eye (bright & sharp across all angles)
+    ctx.fillStyle = d.eyeFlare > 0.35 ? '#ffffff' : '#fde047';
     ctx.beginPath();
-    ctx.moveTo(18, -6);
-    ctx.quadraticCurveTo(4, -9 + Math.sin(t * 9) * 2.5, -10 - d.eyeFlare * 10, -13 + Math.cos(t * 8) * 3);
-    ctx.stroke();
+    ctx.ellipse(eyeL_X, eyeY, 4.4, 2.3 + d.eyeFlare * 0.7, 0.2 - f * 0.32, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Sharp glowing eye slit pointing right
-    ctx.shadowColor = '#fbbf24';
-    ctx.shadowBlur = 14 + d.eyeFlare * 18;
-    ctx.fillStyle = d.eyeFlare > 0.3 ? '#ffffff' : '#fde047';
+    // Far / Right Eye (full width when facing you, smoothly foreshortens in side profile!)
+    const farEyeW = Math.max(1.8, 4.4 * (1 - f * 0.52));
+    ctx.fillStyle = f > 0.65 ? '#f87171' : (d.eyeFlare > 0.35 ? '#ffffff' : '#fde047');
     ctx.beginPath();
-    ctx.moveTo(11, -7);
-    ctx.lineTo(25, -9);
-    ctx.lineTo(21, -2);
-    ctx.lineTo(13, -3);
-    ctx.closePath();
+    ctx.ellipse(eyeR_X, eyeY - f * 0.8, farEyeW, 2.2 + d.eyeFlare * 0.6, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Central Forehead Arcane Rune (slides smoothly with the brow!)
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.ellipse(f * 10, -8, 2.0, 3.2 + d.eyeFlare * 1.4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Huge Foreground Curved Obsidian Horn piercing out the side of the hood!
-    const hornGrad = ctx.createLinearGradient(-8, -14, 26, -66);
-    hornGrad.addColorStop(0, '#1c1024');
-    hornGrad.addColorStop(0.65, '#3b1c26');
-    hornGrad.addColorStop(1, '#e7c078');
-    ctx.fillStyle = hornGrad;
+    // Curved Obsidian Demon Horns peeking out from under the Wizard Hat brim!
+    ctx.fillStyle = '#1c1026';
+    ctx.strokeStyle = '#e7c078';
+    ctx.lineWidth = 1.7;
+    // Left horn
+    ctx.beginPath();
+    ctx.moveTo(-13 + f * 3, -10);
+    ctx.quadraticCurveTo(-32 - f * 4, -20, -24 - f * 10, -40);
+    ctx.quadraticCurveTo(-18 - f * 2, -24, -7 + f * 3, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Right horn
+    ctx.beginPath();
+    ctx.moveTo(13 + f * 2, -10);
+    ctx.quadraticCurveTo(32 + f * 6, -20, 24 + f * 10, -40);
+    ctx.quadraticCurveTo(18 + f * 3, -24, 7 + f * 2, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // ICONIC WIDE-BRIMMED POINTED ARCANE WIZARD HAT (Morphs smoothly with facing!)
+    const brimShift = f * 5;
+    // Wide Hat Brim
+    const brimGrad = ctx.createLinearGradient(-40, -14, 42, -4);
+    brimGrad.addColorStop(0, '#1e0b2e');
+    brimGrad.addColorStop(0.5, '#3b1557');
+    brimGrad.addColorStop(1, '#150824');
+    ctx.fillStyle = brimGrad;
     ctx.strokeStyle = '#e7c078';
     ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(-10, -10);
-    ctx.quadraticCurveTo(-24, -40, 26, -66); // sweeps back then curves menacingly forward-right!
-    ctx.quadraticCurveTo(-2, -36, 4, -14);
-    ctx.closePath();
+    ctx.ellipse(brimShift, -11, 37 + f * 3, 9.5, f * 0.08, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Floating Cracked Ember-Gold Sovereign Crown tilted slightly right
-    const crownBob = Math.sin(t * 4.0) * 2.6;
-    ctx.save();
-    ctx.translate(4, -40 + crownBob);
-    ctx.rotate(0.14);
-    ctx.fillStyle = '#f97316';
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-16, 4);
-    ctx.lineTo(-12, -10);
-    ctx.lineTo(-4, -1);
-    ctx.lineTo(4, -16);
-    ctx.lineTo(12, -1);
-    ctx.lineTo(18, -8);
-    ctx.lineTo(15, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.restore(); // end head transform
-
-    // 9. MASSIVE LAYERED FOREGROUND SOVEREIGN CAPE (Draped heavily over his bulky frame — no arms!)
-    ctx.save();
-    const capeGrad = ctx.createLinearGradient(-115 - windShift, -46, 36, 118);
-    capeGrad.addColorStop(0, '#2a0f2b');
-    capeGrad.addColorStop(0.4, '#15081d');
-    capeGrad.addColorStop(0.8, '#0b0512');
-    capeGrad.addColorStop(1, '#050209');
-    ctx.fillStyle = capeGrad;
-    ctx.strokeStyle = '#d4a656';
+    // Tall Crooked Pointed Wizard Hat Cone (sweeps gracefully back-left as he faces right!)
+    const hatTipX = -6 - f * 26 + Math.sin(t * 2.6) * 3;
+    const hatTipY = -66 + Math.cos(t * 2.4) * 2;
+    const coneGrad = ctx.createLinearGradient(hatTipX, hatTipY, 20, -10);
+    coneGrad.addColorStop(0, '#4c1d95');
+    coneGrad.addColorStop(0.45, '#250e3d');
+    coneGrad.addColorStop(1, '#10071c');
+    ctx.fillStyle = coneGrad;
+    ctx.strokeStyle = '#e7c078';
     ctx.lineWidth = 2.0;
-
-    // Sweeping bulky cloak covering the entire near-side torso & flowing violently left
     ctx.beginPath();
-    ctx.moveTo(22, -52);                                                  // upper front clasp
-    ctx.quadraticCurveTo(10, -8, 18, 44);                                 // heavy front cloak drape
-    ctx.quadraticCurveTo(10, 82, 4 + w3 * 0.4, 102);                      // front hem near floor
-    ctx.lineTo(-22 + w2 * 0.5, 92);                                       // tatter notch 1
-    ctx.lineTo(-46 - windShift * 0.35 + w1 * 0.7, 108);                   // deep sweeping trail 2
-    ctx.lineTo(-70 - windShift * 0.55 + w2, 92);                          // tatter notch 2
-    ctx.lineTo(-104 - windShift + w3, 100 - d.capeWhip * 18);             // huge billowing outer tail!
-    ctx.quadraticCurveTo(-78 - windShift * 0.65, 22, -56 - windShift * 0.2, -34); // sweeping back curve
-    ctx.quadraticCurveTo(-40, -64, -12, -62);                             // hulking upper back/shoulder arch
+    ctx.moveTo(-21 + brimShift * 0.4, -12);
+    ctx.quadraticCurveTo(-18 - f * 8, -42, hatTipX, hatTipY);
+    ctx.quadraticCurveTo(6 - f * 6, -42, 21 + brimShift * 0.4, -12);
+    ctx.quadraticCurveTo(brimShift * 0.4, -5, -21 + brimShift * 0.4, -12);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Glowing crimson inner fold + golden runic border trim along the front cloak edge
-    ctx.strokeStyle = d.eyeFlare > 0.35 ? '#fef08a' : '#f97316';
-    ctx.lineWidth = 2.4;
+    // Golden Runic Hat Band + Glowing Buckle Jewel (slides from center to right-front with f!)
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 4.2;
     ctx.beginPath();
-    ctx.moveTo(22, -50);
-    ctx.quadraticCurveTo(10, -8, 18, 44);
-    ctx.quadraticCurveTo(10, 80, 4 + w3 * 0.4, 98);
+    ctx.moveTo(-19 + brimShift * 0.4, -15);
+    ctx.quadraticCurveTo(brimShift * 0.4, -10, 19 + brimShift * 0.4, -15);
     ctx.stroke();
 
-    // Deep sculpted cloth fold shadow lines inside the giant cape
-    ctx.strokeStyle = 'rgba(212, 166, 86, 0.22)';
-    ctx.lineWidth = 1.6;
+    const buckleX = f * 11;
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(-16, -42);
-    ctx.quadraticCurveTo(-28, 22, -44 - windShift * 0.3 + w1 * 0.6, 98);
-    ctx.moveTo(-36, -34);
-    ctx.quadraticCurveTo(-58 - windShift * 0.3, 24, -84 - windShift * 0.75 + w2 * 0.8, 92);
-    ctx.stroke();
-
-    // 10. Colossal Layered Obsidian-Gold Shoulder Pauldron & Mantle Clasp (gives unmistakable bulky silhouette!)
-    const pauldronGrad = ctx.createLinearGradient(-46, -68, 26, -12);
-    pauldronGrad.addColorStop(0, '#44243e');
-    pauldronGrad.addColorStop(0.5, '#1e1024');
-    pauldronGrad.addColorStop(1, '#0c0614');
-    ctx.fillStyle = pauldronGrad;
-    ctx.strokeStyle = '#e7c078';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(-48, -42);
-    ctx.quadraticCurveTo(-30, -74, 8, -62);
-    ctx.lineTo(28, -44);
-    ctx.quadraticCurveTo(14, -18, -14, -16);
-    ctx.quadraticCurveTo(-40, -18, -48, -42);
+    ctx.moveTo(buckleX, -20);
+    ctx.lineTo(buckleX + 5.5, -14.5);
+    ctx.lineTo(buckleX, -9);
+    ctx.lineTo(buckleX - 5.5, -14.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Secondary overlapping lower pauldron plate
-    ctx.fillStyle = '#180c20';
-    ctx.beginPath();
-    ctx.moveTo(-44, -28);
-    ctx.quadraticCurveTo(-18, -36, 16, -24);
-    ctx.lineTo(8, -6);
-    ctx.quadraticCurveTo(-24, -4, -44, -28);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Jagged backward-sweeping pauldron spikes
-    ctx.fillStyle = '#1c0f24';
-    ctx.strokeStyle = '#e7c078';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(-36, -54); ctx.lineTo(-62, -76); ctx.lineTo(-22, -62); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-44, -36); ctx.lineTo(-68, -46); ctx.lineTo(-34, -26); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-
-    // Glowing golden cloak clasp gem at collarbone
+    // Tiny glowing arcane star floating right off the pointed wizard hat tip!
     ctx.fillStyle = '#fef08a';
     ctx.beginPath();
-    ctx.arc(20, -48, 5, 0, Math.PI * 2);
+    ctx.arc(hatTipX - 3, hatTipY - 2, 2.4 + Math.sin(t * 6) * 0.8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
 
-    ctx.restore(); // end torso lean transform
+    ctx.restore(); // end head transform
+    ctx.restore(); // end wizard body transform
 
-    // 11. Orbiting Obsidian Runic Spell Sigils floating ahead of the cloaked Demon Lord
-    drawOrbitingSigils(ctx);
+    // 6. Levitating Arcane Wizard Staff hovering dynamically beside him
+    drawLevitatingWizardStaff(ctx, cx, cy, f, d, t);
+
+    // 7. Foreground Orbiting Spell Sigils
+    drawSigilLayer(ctx, true);
   }
 
   /* ---------- Marching PNG Mob Renderer ---------- */
@@ -2695,7 +3001,7 @@
         for (let i = 0; i < p.trail.length - 1; i++) {
           const frac = (i + 1) / p.trail.length;
           ctx.strokeStyle = p.kind === 'bolt'
-            ? `rgba(231, 192, 120, ${frac * 0.72})`
+            ? `rgba(192, 132, 252, ${frac * 0.78})`
             : `rgba(249, 115, 22, ${frac * 0.82})`;
           ctx.lineWidth = p.radius * frac * (p.kind === 'meteor' ? 1.8 : 1.4);
           ctx.lineCap = 'round';
@@ -2720,8 +3026,9 @@
         g.addColorStop(1, 'rgba(220, 38, 38, 0)');
       } else {
         g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.45, '#fde68a');
-        g.addColorStop(1, 'rgba(212, 166, 86, 0)');
+        g.addColorStop(0.4, '#fde68a');
+        g.addColorStop(0.75, 'rgba(168, 85, 247, 0.72)');
+        g.addColorStop(1, 'rgba(168, 85, 247, 0)');
       }
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -2742,34 +3049,38 @@
   }
 
   function drawVoidLasers(ctx) {
+    const beamLen = VIRTUAL_W + 140;
     ARENA.lasers.forEach((l) => {
       ctx.save();
+      ctx.translate(l.x, l.y);
+      ctx.rotate(l.angle);
+
       if (l.age < l.chargeDur) {
         const p = l.age / l.chargeDur;
         const outerR = 64 * (1 - p * 0.45);
-        const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, outerR);
+        const g = ctx.createRadialGradient(0, 0, 4, 0, 0, outerR);
         g.addColorStop(0, '#000000');
-        g.addColorStop(0.32, '#09030f');
+        g.addColorStop(0.32, '#130524');
         g.addColorStop(0.58, '#fde047');
-        g.addColorStop(0.82, 'rgba(239, 68, 68, 0.72)');
-        g.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        g.addColorStop(0.82, 'rgba(168, 85, 247, 0.75)');
+        g.addColorStop(1, 'rgba(168, 85, 247, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(l.x, l.y, outerR, 0, Math.PI * 2);
+        ctx.arc(0, 0, outerR, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.strokeStyle = '#fef08a';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(l.x, l.y, 26 + Math.sin(p * Math.PI * 6) * 4, 0, Math.PI * 2);
+        ctx.arc(0, 0, 26 + Math.sin(p * Math.PI * 6) * 4, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.strokeStyle = `rgba(254, 240, 138, ${p * 0.75})`;
         ctx.lineWidth = 2;
         ctx.setLineDash([12, 8]);
         ctx.beginPath();
-        ctx.moveTo(l.x, l.y);
-        ctx.lineTo(VIRTUAL_W, l.y);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(beamLen, 0);
         ctx.stroke();
         ctx.restore();
         return;
@@ -2780,42 +3091,42 @@
       const beamH = l.width * (0.58 + fade * 0.72);
 
       ctx.globalAlpha = fade * 0.65;
-      ctx.fillStyle = l.isCrit ? '#f59e0b' : '#dc2626';
-      ctx.fillRect(l.x, l.y - beamH * 1.15, VIRTUAL_W - l.x + 20, beamH * 2.3);
+      ctx.fillStyle = l.isCrit ? '#f59e0b' : '#9333ea';
+      ctx.fillRect(0, -beamH * 1.15, beamLen, beamH * 2.3);
 
       ctx.globalAlpha = fade * 0.92;
       ctx.fillStyle = '#991b1b';
-      ctx.fillRect(l.x, l.y - beamH * 0.68, VIRTUAL_W - l.x + 20, beamH * 1.36);
+      ctx.fillRect(0, -beamH * 0.68, beamLen, beamH * 1.36);
 
       ctx.globalAlpha = Math.min(1, fade * 1.25);
       ctx.fillStyle = '#05020a';
-      ctx.fillRect(l.x, l.y - beamH * 0.44, VIRTUAL_W - l.x + 20, beamH * 0.88);
+      ctx.fillRect(0, -beamH * 0.44, beamLen, beamH * 0.88);
 
       ctx.fillStyle = '#fef9c3';
-      ctx.fillRect(l.x, l.y - beamH * 0.14, VIRTUAL_W - l.x + 20, beamH * 0.28);
+      ctx.fillRect(0, -beamH * 0.14, beamLen, beamH * 0.28);
 
       for (let strand = 0; strand < 2; strand++) {
         ctx.strokeStyle = strand === 0 ? '#fde047' : '#ffffff';
         ctx.lineWidth = strand === 0 ? 3.2 : 1.8;
         ctx.beginPath();
-        for (let bx = l.x; bx <= VIRTUAL_W + 20; bx += 22) {
+        for (let bx = 0; bx <= beamLen; bx += 22) {
           const wave = Math.sin(bx * 0.045 - ARENA.time * 42 + strand * Math.PI) * beamH * 0.72;
           const jitter = (Math.random() - 0.5) * 14;
-          const py = l.y + wave + jitter;
-          if (bx === l.x) ctx.moveTo(bx, py);
+          const py = wave + jitter;
+          if (bx === 0) ctx.moveTo(bx, py);
           else ctx.lineTo(bx, py);
         }
         ctx.stroke();
       }
 
-      const flare = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, beamH * 1.9);
+      const flare = ctx.createRadialGradient(0, 0, 4, 0, 0, beamH * 1.9);
       flare.addColorStop(0, '#ffffff');
       flare.addColorStop(0.35, '#fef08a');
-      flare.addColorStop(0.65, 'rgba(239, 68, 68, 0.8)');
-      flare.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      flare.addColorStop(0.65, 'rgba(168, 85, 247, 0.82)');
+      flare.addColorStop(1, 'rgba(168, 85, 247, 0)');
       ctx.fillStyle = flare;
       ctx.beginPath();
-      ctx.arc(l.x, l.y, beamH * 1.9, 0, Math.PI * 2);
+      ctx.arc(0, 0, beamH * 1.9, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     });
@@ -2876,7 +3187,7 @@
     if (APP.raid.isEndless) {
       if (waveTitle) waveTitle.textContent = `PHASE ${APP.raid.phase} CRUSADE`;
       if (waveVal) waveVal.textContent = `${ARENA.mobsDefeatedInWave} / ${total} (∞)`;
-      if (waveSub) waveSub.textContent = `${ARENA.totalKills} total slain · ${activeCount} marching`;
+      if (waveSub) waveSub.textContent = `${ARENA.totalKills} total slain · ${activeCount} rushing Orb`;
       const endPill = document.getElementById('raidEndlessScorePill');
       if (endPill) {
         endPill.textContent = `Phase ${APP.raid.phase} · ${APP.raid.hitsLanded} Casts · +${APP.raid.endlessCoinsEarned} Gold`;
@@ -2884,7 +3195,7 @@
     } else {
       if (waveTitle) waveTitle.textContent = (APP.raid.tierCfg?.subtitle || 'MARCHING WAVE').toUpperCase();
       if (waveVal) waveVal.textContent = `${ARENA.mobsDefeatedInWave} / ${total} Slain`;
-      if (waveSub) waveSub.textContent = `${activeCount} advancing · ${ARENA.spawnQueue.length} in reserve`;
+      if (waveSub) waveSub.textContent = `${activeCount} rushing Orb · ${ARENA.spawnQueue.length} in reserve`;
     }
 
     const comboEl = document.getElementById('raidComboPill');
@@ -2996,7 +3307,7 @@
       hintEl.textContent =
         p.critBonusCoins > 0 || p.difficulty === 'hard' || p.difficulty === 'boss'
           ? `Clean type = CRITICAL (+${p.critBonusCoins || 2} Gold & World-Split Laser)`
-          : 'Every clean phrase unleashes Tectonic Spikes, Meteors, or Void Lasers';
+          : 'Every clean phrase unleashes Wizard Spikes, Meteors, or Void Lasers to heal the Orb';
     }
 
     const input = document.getElementById('raidTypingInput');
@@ -3103,13 +3414,23 @@
     ARENA.healFlash = 0;
     ARENA.lastTs = 0;
 
-    ARENA.demon.x = DEMON_HOME_X;
+    ARENA.orb.hitFlash = 0;
+    ARENA.orb.healPulse = 0;
+    ARENA.orb.shake = 0;
+    ARENA.orb.tetherAlpha = 0.45;
+
+    ARENA.demon.x = WIZARD_HOME_X;
+    ARENA.demon.y = WIZARD_HOME_Y;
     ARENA.demon.vx = 0;
+    ARENA.demon.vy = 0;
+    ARENA.demon.facing = 0.0;       // Opens facing you, then smoothly turns toward the arriving wave!
+    ARENA.demon.targetFacing = 0.95;
+    ARENA.demon.engageTimer = 0.8;
+    ARENA.demon.glanceTimer = 2.4;
     ARENA.demon.lungeX = 0;
     ARENA.demon.recoil = 0;
-    ARENA.demon.bodyDrop = 0;
-    ARENA.demon.lean = 0.08;
-    ARENA.demon.aimAngle = 0;
+    ARENA.demon.lean = 0;
+    ARENA.demon.aimAngle = 0.2;
     ARENA.demon.capeWhip = 0;
     ARENA.demon.castType = 'idle';
     ARENA.demon.castTimer = 0;
@@ -3131,8 +3452,8 @@
 
     setBanner(
       APP.raid.isEndless
-        ? 'Endless Crusade begun! Type to shatter earth & sky!'
-        : 'Mobs advancing! Type legal phrases to unleash cataclysmic magic.'
+        ? 'Protect the Sanctum Orb! Type to shatter earth & sky!'
+        : 'Enemies rushing the Orb! Type legal phrases to unleash wizardry.'
     );
 
     const input = document.getElementById('raidTypingInput');
@@ -3205,8 +3526,8 @@
     const healSrcX = frontMob ? frontMob.x : VIRTUAL_W * 0.55;
     const healSrcY = frontMob ? frontMob.y : FLOOR_Y - 30;
     const rawHeal = Math.max(5, Math.round(dmg * (isCrit ? 0.32 : 0.25)));
-    const healed = healDemonLord(rawHeal, healSrcX, healSrcY);
-    const healTag = healed > 0 ? ` · +${healed} HP` : '';
+    const healed = healSanctumOrb(rawHeal, healSrcX, healSrcY);
+    const healTag = healed > 0 ? ` · +${healed} Orb HP` : '';
 
     let spellName = '';
     if (isCrit || p.difficulty === 'hard' || p.difficulty === 'boss' || APP.raid.combo % 3 === 0) {
@@ -3234,6 +3555,10 @@
     APP.raid.active = false;
     document.getElementById('raidTypingInput').disabled = true;
 
+    // On finish, smoothly turn the Demon Wizard to face you!
+    ARENA.demon.engageTimer = 0;
+    ARENA.demon.targetFacing = 0.0;
+
     const tierCfg = APP.raid.tierCfg || TIER_WAVE_CONFIG.skirmish;
     let totalCoins = 0;
     let headline = '';
@@ -3256,7 +3581,7 @@
       setBanner(
         retreated
           ? `RETREATED · Banked +${totalCoins} Gold (${ARENA.totalKills} mobs slain)`
-          : `FALLEN IN PHASE ${APP.raid.phase} · ${ARENA.totalKills} mobs slain`
+          : `ORB SHATTERED IN PHASE ${APP.raid.phase} · ${ARENA.totalKills} mobs slain`
       );
       headline = `Endless Siege Ended · Earned +${totalCoins} Gold (${APP.raid.endlessCoinsEarned} siege + ${APP.raid.critCoinsEarned} crit)`;
     } else {
@@ -3268,12 +3593,12 @@
         if (tierCfg.id === 'boss') APP.state.raidStats.bossesDefeated += 1;
         if (finalWpm > APP.state.raidStats.bestWpm) APP.state.raidStats.bestWpm = finalWpm;
         playSfx('phase');
-        setBanner(`VICTORY · ${tierCfg.subtitle} Annihilated!`);
+        setBanner(`VICTORY · Sanctum Orb Protected!`);
         headline = `Victory · Earned +${totalCoins} Gold (${baseReward} base + ${APP.raid.critCoinsEarned} crit)`;
       } else {
         totalCoins = APP.raid.damageDealt > 0 ? 5 + APP.raid.critCoinsEarned : 0;
         APP.state.coins += totalCoins;
-        setBanner('THRONE BREACHED · Regroup & unleash your wrath again.');
+        setBanner('SANCTUM ORB SHATTERED · Regroup & defend again.');
         headline = `Siege Failed${totalCoins > 0 ? ` (+${totalCoins} Gold training reward)` : ''}`;
       }
     }
@@ -3290,7 +3615,7 @@
     resBox.innerHTML = `
       <strong>${escapeHtml(headline)}</strong>
       <p class="small muted">
-        Speed: ${finalWpm} WPM · Spells Cast: ${APP.raid.hitsLanded} · Mobs Slain: ${ARENA.totalKills} · Damage: ${APP.raid.damageDealt} · Lifesteal Healed: +${APP.raid.totalHealed} HP${APP.raid.isEndless ? ` · Phases Cleared: ${Math.max(0, APP.raid.phase - 1)}` : ''}
+        Speed: ${finalWpm} WPM · Spells Cast: ${APP.raid.hitsLanded} · Mobs Slain: ${ARENA.totalKills} · Damage: ${APP.raid.damageDealt} · Orb Restored: +${APP.raid.totalHealed} HP${APP.raid.isEndless ? ` · Phases Cleared: ${Math.max(0, APP.raid.phase - 1)}` : ''}
       </p>
       <div class="btn-row">
         <button type="button" class="btn btn-gold btn-sm" id="btnRetryRaid">${APP.raid.isEndless ? 'Run Endless Again' : 'Fight Again'}</button>
