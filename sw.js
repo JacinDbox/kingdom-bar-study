@@ -1,5 +1,5 @@
-// JurisKeep Service Worker v6 (Preserves v5 Full-Size Art Cache)
-const SHELL_CACHE = 'juriskeep-v6-shell';
+// JurisKeep Service Worker v7 (Ancient Demon Lord Barracks Canvas + Preserves v5 Full-Size Art Cache)
+const SHELL_CACHE = 'juriskeep-v7-shell';
 const ART_CACHE = 'juriskeep-v5-art';
 
 const CORE_ASSETS = [
@@ -7,6 +7,7 @@ const CORE_ASSETS = [
   './index.html',
   './styles.css',
   './app.js',
+  './barracks-arena.js',
   './manifest.webmanifest',
   './icons/icon-512.png',
   './data/economy_config.json',
