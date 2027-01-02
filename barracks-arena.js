@@ -1,11 +1,14 @@
-/* JurisKeep — Ancient Multi-Armed Demon Lord Barracks Canvas Engine (v9: Hulking 3/4 Colossus + World-Breaker)
- * Bulky 3/4 side-facing 6-armed Ancient Demon Lord (looking RIGHT at enemies, dynamically striding & lunging)
+/* JurisKeep — Ominous Caped Demon Lord Barracks Canvas Engine (v10: Shadow Sovereign + World-Breaker)
+ * Bulky, armless, ominous side-facing Demon Lord draped in a massive billowing sovereign cape,
+ * staring strictly RIGHT at advancing PNG mob waves while prowling and commanding world-splitting spells.
  * Features:
- *   - 3/4 side-profile horned colossus with broad spiked pauldrons, muscular armored limbs, molten weapons & striding legs
- *   - Active prowling movement, weight shifts, stomp dust, forward attack lunges, laser recoil & live mob gaze tracking
+ *   - True side-profile hulking silhouette (hooded horned helm, single predatory glowing eye w/ flame trail,
+ *     massive spiked pauldron & towering collar, layered billowing war-cape, striding armored greaves)
+ *   - 4 orbiting arcane runic sigils fire keystroke bolts (no protruding arms)
+ *   - Active prowling movement, cape-whip physics, stomp dust, forward lunges, recoil & live mob gaze tracking
  *   - Robust typing normalization (smart quotes/dashes/NBSP/extra spaces) + red overflow display + Enter fallback
  *   - World-Splitting Attacks:
- *       1. Keystroke Arcane Bolts (rapid arm-snap barrage)
+ *       1. Keystroke Arcane Bolts (orbiting runic sigil barrage)
  *       2. Tectonic Rift (ground-ripping magma fissure + obsidian spires + flying rock debris + knock-up)
  *       3. Apocalyptic Meteor Cataclysm (sky portals + diagonal blazing meteors + shockwave domes + craters)
  *       4. World-Split Void Laser (eclipse dimming + singularity suck-in + reality cracks + impact frame + horizon scar)
@@ -16,9 +19,9 @@
   const VIRTUAL_W = 960;
   const VIRTUAL_H = 360;
   const FLOOR_Y = 308;
-  const DEMON_HOME_X = 162;
+  const DEMON_HOME_X = 160;
   const DEMON_MIN_X = 104;
-  const DEMON_MAX_X = 228;
+  const DEMON_MAX_X = 224;
   const DEMON_BASE_Y = 204;
 
   const MAX_PARTICLES = 240;
@@ -156,17 +159,12 @@
     }
   };
 
-  // 6 bulky 3/4-profile arms: 3 far-side (depth rear) + 3 near-side (massive foreground)
-  // Weapons on upper-rear (molten greatsword) and upper-front (jagged magma war-axe); mid & lower arms cast!
-  const ARM_SLOTS = [
-    // Far-side arms (behind torso, emerging on right/upper side toward enemies)
-    { id: 0, back: true,  role: 'sword', sx: 22,  sy: -46, len1: 42, len2: 44, thick: 11.5, a1: -0.95, a2: -0.52, phase: 0.2 },
-    { id: 1, back: true,  role: 'cast',  sx: 30,  sy: -20, len1: 44, len2: 46, thick: 11.0, a1: -0.25, a2: -0.05, phase: 1.4 },
-    { id: 2, back: true,  role: 'slam',  sx: 26,  sy:  6,  len1: 42, len2: 44, thick: 11.0, a1:  0.42, a2:  0.18, phase: 2.7 },
-    // Near-side arms (massive foreground armored limbs)
-    { id: 3, back: false, role: 'axe',   sx: -24, sy: -42, len1: 48, len2: 50, thick: 14.5, a1: -2.25, a2: -1.42, phase: 0.9 },
-    { id: 4, back: false, role: 'cast',  sx: -12, sy: -14, len1: 50, len2: 52, thick: 14.0, a1:  0.18, a2: -0.14, phase: 2.1 },
-    { id: 5, back: false, role: 'slam',  sx: -18, sy:  14, len1: 46, len2: 48, thick: 13.5, a1:  0.74, a2:  0.22, phase: 3.5 }
+  // 4 floating obsidian runic spell sigils orbiting the cloaked Demon Lord (replaces arms cleanly)
+  const SIGIL_SLOTS = [
+    { ox: 64, oy: -48, phase: 0.0, r: 12 },
+    { ox: 74, oy: -16, phase: 1.6, r: 14 },
+    { ox: 62, oy:  16, phase: 3.1, r: 12 },
+    { ox: 44, oy: -72, phase: 4.7, r: 10 }
   ];
 
   const ARENA = {
@@ -214,7 +212,7 @@
     flashAlpha: 0,
     flashColor: '#ffffff',
     splitScar: 0,
-    splitScarY: DEMON_BASE_Y - 4,
+    splitScarY: DEMON_BASE_Y - 12,
     hurtFlash: 0,
     healFlash: 0,
     demon: {
@@ -229,19 +227,19 @@
       bodyDrop: 0,
       lean: 0.08,
       aimAngle: 0,
-      jawOpen: 0,
+      capeWhip: 0,
       castType: 'idle',
       castTimer: 0,
       castDuration: 0.5,
       eyeFlare: 0,
       haloAngle: 0,
-      armKick: [0, 0, 0, 0, 0, 0],
-      nextKickArm: 4
+      sigilPulse: [0, 0, 0, 0],
+      nextSigil: 0
     }
   };
 
   function getMeleeStopX() {
-    return Math.min(350, Math.max(228, ARENA.demon.x + ARENA.demon.lungeX + 114));
+    return Math.min(346, Math.max(226, ARENA.demon.x + ARENA.demon.lungeX + 112));
   }
 
   /* ---------- Text Normalization (Fixes Smart Punctuation / Extra Spaces) ---------- */
@@ -645,7 +643,7 @@
     const setupHeader = document.querySelector('#raidSetupCard .card-header p');
     if (setupHeader) {
       setupHeader.textContent =
-        'Command the Hulking Multi-Armed Demon Lord against marching PNG mob waves. Keystrokes fire Arcane Bolts; completed phrases unleash Tectonic Rift Spikes, Apocalyptic Meteor Rain, and World-Splitting Void Lasers with Lifesteal.';
+        'Command the Shadow Sovereign Demon Lord against marching PNG mob waves. Keystrokes fire Runic Arcane Bolts; completed phrases unleash Tectonic Rift Spikes, Apocalyptic Meteor Rain, and World-Splitting Void Lasers with Lifesteal.';
     }
 
     const tierCards = document.querySelectorAll('#raidSetupCard .raid-tier-card');
@@ -731,7 +729,7 @@
             <div class="arena-hud-bar">
               <div id="demonHpFill" class="arena-hud-fill-demon" style="width:100%"></div>
             </div>
-            <div id="demonSubStatus" class="arena-hud-sub">6-Armed Colossus · Lifesteal Active</div>
+            <div id="demonSubStatus" class="arena-hud-sub">Shadow Sovereign · Lifesteal Active</div>
           </div>
 
           <div id="raidBattleBanner" class="arena-banner-pill">Type to split earth &amp; sky!</div>
@@ -749,7 +747,7 @@
         </div>
         <canvas id="raidBattleCanvas" class="raid-canvas-el" width="${VIRTUAL_W}" height="${VIRTUAL_H}"></canvas>
         <div class="arena-spell-legend">
-          <span>Keys: Arcane Bolts</span>
+          <span>Keys: Runic Arcane Bolts</span>
           <span>Phrases: 🌋 Tectonic Rift &amp; ☄ Meteor Rain</span>
           <span>Combo ×3 / Crits / Hard: ⚡ World-Split Laser</span>
         </div>
@@ -1039,6 +1037,7 @@
     APP.raid.combo = 0;
     ARENA.hurtFlash = 0.42;
     ARENA.demon.recoil = 20;
+    ARENA.demon.capeWhip = Math.max(ARENA.demon.capeWhip, 0.8);
     triggerShake(10, 0.3, 2);
     playSfx('hurt');
     spawnBurst(dx + 36, dy, '#ef4444', 14, 155);
@@ -1049,36 +1048,58 @@
     if (APP.raid.knightHp <= 0) finishRaid(false, false);
   }
 
+  /* ---------- Demon Anchor & Orbiting Sigil Positions ---------- */
+  function getDemonAnchor() {
+    const d = ARENA.demon;
+    const strideBob = Math.abs(Math.sin(d.stridePhase)) * Math.min(1, Math.abs(d.vx) / 36) * 4.5;
+    const breathe = Math.sin(ARENA.time * 2.2) * 3.0;
+    const cx = d.x + d.lungeX - d.recoil;
+    const cy = d.y + breathe - strideBob + d.bodyDrop;
+    return { cx, cy, breathe, strideBob };
+  }
+
+  function getSigilPosition(idx) {
+    const slot = SIGIL_SLOTS[idx % SIGIL_SLOTS.length];
+    const d = ARENA.demon;
+    const { cx, cy } = getDemonAnchor();
+    const t = ARENA.time;
+    const pulse = d.sigilPulse[idx % SIGIL_SLOTS.length] || 0;
+    const aimShiftY = Math.sin(d.aimAngle) * 18;
+    const x = cx + slot.ox + Math.cos(t * 2.4 + slot.phase) * 5 + pulse * 14 + d.lean * 22;
+    const y = cy + slot.oy + Math.sin(t * 2.8 + slot.phase) * 6 + aimShiftY;
+    return { x, y, r: slot.r + pulse * 5, pulse };
+  }
+
   /* ---------- World-Splitting Demon Lord Spell Casts ---------- */
   function fireKeystrokeBolt() {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
     const target = targets[0];
-    // Alternate forward-facing casting & slamming arms (slots 1, 2, 4, 5)
-    const castArms = [4, 1, 5, 2];
-    const armIdx = castArms[ARENA.demon.nextKickArm % castArms.length];
-    ARENA.demon.nextKickArm += 1;
-    ARENA.demon.armKick[armIdx] = 1.0;
-    ARENA.demon.lungeX = Math.min(18, ARENA.demon.lungeX + 4.5);
+    const idx = ARENA.demon.nextSigil % SIGIL_SLOTS.length;
+    ARENA.demon.nextSigil += 1;
+    ARENA.demon.sigilPulse[idx] = 1.0;
+    ARENA.demon.eyeFlare = Math.max(ARENA.demon.eyeFlare, 0.35);
+    ARENA.demon.capeWhip = Math.max(ARENA.demon.capeWhip, 0.28);
+    ARENA.demon.lungeX = Math.min(16, ARENA.demon.lungeX + 3.8);
 
-    const hand = getArmHandPosition(armIdx);
+    const origin = getSigilPosition(idx);
     const chipDmg = 4 + Math.min(6, Math.floor(APP.raid.combo / 2));
 
     ARENA.projectiles.push({
       kind: 'bolt',
-      x: hand.x,
-      y: hand.y,
+      x: origin.x,
+      y: origin.y,
       targetId: target.id,
       dmg: chipDmg,
       radius: 6.5,
       trail: [],
       life: 1.2
     });
-    spawnBurst(hand.x, hand.y, '#fde68a', 4, 80, 40);
+    spawnBurst(origin.x, origin.y, '#fde68a', 4, 80, 40);
     playSfx('key');
   }
 
-  // SPELL 1: TECTONIC RIFT
+  // SPELL 1: TECTONIC RIFT (Heavy Stomp + Cape Billow + Ground Fissure + Obsidian Spires)
   function castGroundSpikes(dmg, isCrit, isAmbient = false) {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
@@ -1087,28 +1108,29 @@
 
     if (!isAmbient) {
       d.castType = 'spikes';
-      d.castTimer = 0.66;
-      d.castDuration = 0.66;
-      d.lungeX = Math.max(d.lungeX, 28);
-      d.jawOpen = 1.0;
-      d.eyeFlare = 0.82;
+      d.castTimer = 0.68;
+      d.castDuration = 0.68;
+      d.lungeX = Math.max(d.lungeX, 26);
+      d.capeWhip = 1.0;
+      d.eyeFlare = 0.88;
       ARENA.dimmerTarget = Math.max(ARENA.dimmerTarget, isCrit ? 0.5 : 0.36);
       ARENA.hitstop = Math.max(ARENA.hitstop, 0.035);
       triggerFlash('#f87171', isCrit ? 0.42 : 0.25);
       triggerShake(isCrit ? 15 : 11, 0.46, 8);
       playSfx('spikes');
       spawnStormBolt('#ef4444');
+      spawnRing(d.x + 12, FLOOR_Y + 4, 95, '#ef4444', 0.28);
       spawnGroundScar(stopX + 165, 145, 'fissure');
       spawnGroundScar(Math.min(VIRTUAL_W - 110, targets[0].x + 40), 165, 'fissure');
 
       ARENA.riftWaves.push({
-        x: d.x + 62,
+        x: d.x + 58,
         vx: 1180,
         age: 0,
         dur: 0.68,
         color: isCrit ? '#fde047' : '#f97316'
       });
-      spawnRealityCrack(d.x + 68, FLOOR_Y, 0.04, 420, '#f97316', 3, 1.1);
+      spawnRealityCrack(d.x + 64, FLOOR_Y, 0.04, 420, '#f97316', 3, 1.1);
     }
 
     const hitTargets = isAmbient ? targets.slice(0, 1) : targets.slice(0, 5);
@@ -1137,7 +1159,7 @@
     }
   }
 
-  // SPELL 2: APOCALYPTIC METEOR CATACLYSM
+  // SPELL 2: APOCALYPTIC METEOR CATACLYSM (Levitating Cape Flare + Sky Portals + Falling Meteors)
   function castFireballVolley(dmg, isCrit, isAmbient = false) {
     const targets = getAliveMobsSorted();
     if (!targets.length) return;
@@ -1146,11 +1168,11 @@
 
     if (!isAmbient) {
       d.castType = 'fireball';
-      d.castTimer = 0.68;
-      d.castDuration = 0.68;
-      d.lungeX = Math.max(d.lungeX, 16);
-      d.jawOpen = 0.9;
-      d.eyeFlare = 0.85;
+      d.castTimer = 0.7;
+      d.castDuration = 0.7;
+      d.lungeX = Math.max(d.lungeX, 14);
+      d.capeWhip = 1.0;
+      d.eyeFlare = 0.92;
       ARENA.dimmerTarget = Math.max(ARENA.dimmerTarget, isCrit ? 0.52 : 0.38);
       triggerFlash('#fb923c', isCrit ? 0.36 : 0.22);
       triggerShake(isCrit ? 11 : 8, 0.36, 4);
@@ -1183,12 +1205,12 @@
           radius: isCrit ? 20 : 16, trail: []
         });
       } else {
-        const armIdx = i % 2 === 0 ? 4 : 1;
-        d.armKick[armIdx] = 1.0;
-        const hand = getArmHandPosition(armIdx);
+        const sigIdx = i % SIGIL_SLOTS.length;
+        d.sigilPulse[sigIdx] = 1.0;
+        const origin = getSigilPosition(sigIdx);
         ARENA.projectiles.push({
           kind: 'fireball',
-          x: hand.x, y: hand.y, startX: hand.x, startY: hand.y,
+          x: origin.x, y: origin.y, startX: origin.x, startY: origin.y,
           targetId: mob.id, targetX: mob.x, targetY: mob.y - mob.spec.size * 0.45,
           t: -i * 0.05, dur: 0.38, arcH: 60 + (i % 2) * 28,
           dmg: perOrbDmg, splashR: isAmbient ? 50 : (isCrit ? 110 : 86), isCrit,
@@ -1198,20 +1220,21 @@
     }
   }
 
-  // SPELL 3: WORLD-SPLITTING VOID CLEAVE
+  // SPELL 3: WORLD-SPLITTING VOID CLEAVE (Ominous Gaze + Singularity Pull + Horizon Beam)
   function castVoidLaser(dmg, isCrit) {
     const d = ARENA.demon;
     d.castType = 'laser';
-    d.castTimer = 0.94;
-    d.castDuration = 0.94;
-    d.jawOpen = 1.0;
+    d.castTimer = 0.96;
+    d.castDuration = 0.96;
+    d.capeWhip = 1.25;
     d.eyeFlare = 1.0;
+    for (let i = 0; i < SIGIL_SLOTS.length; i++) d.sigilPulse[i] = 1.0;
     ARENA.dimmerTarget = 0.72;
     playSfx('laser');
 
-    const hand = getArmHandPosition(4);
-    const originX = Math.max(d.x + 68, hand.x + 8);
-    const beamY = d.y - 10;
+    const { cx, cy } = getDemonAnchor();
+    const originX = cx + 66;
+    const beamY = cy - 16;
 
     spawnRealityCrack(originX, beamY, -0.35, 340, '#fde047', 3, 1.5);
     spawnRealityCrack(originX, beamY, 0.28, 320, '#ef4444', 2, 1.5);
@@ -1224,155 +1247,63 @@
     spawnBurst(originX, beamY, '#fbbf24', 22, 190, 0);
   }
 
-  /* ---------- Hulking Colossus Kinematics (3/4 Profile Movement, Gaze & 6 Bulky Arms) ---------- */
-  function getDemonAnchor() {
-    const d = ARENA.demon;
-    const strideBob = Math.abs(Math.sin(d.stridePhase)) * Math.min(1, Math.abs(d.vx) / 36) * 5;
-    const breathe = Math.sin(ARENA.time * 2.5) * 3.2;
-    const cx = d.x + d.lungeX - d.recoil;
-    const cy = d.y + breathe - strideBob + d.bodyDrop;
-    return { cx, cy, breathe, strideBob };
-  }
-
-  function getArmPose(idx) {
-    const slot = ARM_SLOTS[idx];
-    const t = ARENA.time;
-    const d = ARENA.demon;
-    const { cx, cy } = getDemonAnchor();
-
-    const castProg = d.castTimer > 0 ? 1 - d.castTimer / Math.max(0.01, d.castDuration) : 0;
-    const castEnv = d.castTimer > 0 ? Math.sin(castProg * Math.PI) : 0;
-    const kick = d.armKick[idx] || 0;
-    const strideSwing = Math.sin(d.stridePhase + slot.phase) * Math.min(1, Math.abs(d.vx) / 40) * 0.16;
-
-    let a1 = slot.a1 + Math.sin(t * 2.1 + slot.phase) * 0.11 + strideSwing;
-    let a2 = slot.a2 + Math.sin(t * 2.6 + slot.phase + 1.0) * 0.15;
-
-    // Casting arms subtly aim toward the front mob's elevation
-    if (slot.role === 'cast') {
-      a1 += d.aimAngle * 0.45;
-      a2 += d.aimAngle * 0.55;
-    }
-
-    if (d.castType === 'spikes' && d.castTimer > 0) {
-      // Violent downward cleave/slam toward the floor on the right!
-      const slamTarget1 = slot.role === 'axe' ? -0.45 : (slot.role === 'sword' ? -0.15 : 0.72);
-      const slamTarget2 = slot.role === 'axe' ? 1.15 : (slot.role === 'sword' ? 0.92 : 1.18);
-      a1 = a1 * (1 - castEnv) + slamTarget1 * castEnv;
-      a2 = a2 * (1 - castEnv) + slamTarget2 * castEnv;
-    } else if (d.castType === 'fireball' && d.castTimer > 0) {
-      // Raise weapons & hands skyward toward right-top to rip open meteor portals
-      const sky1 = slot.back ? -1.15 + idx * 0.2 : -1.35 + (idx - 3) * 0.28;
-      const sky2 = sky1 + 0.22;
-      a1 = a1 * (1 - castEnv * 0.85) + sky1 * (castEnv * 0.85);
-      a2 = a2 * (1 - castEnv * 0.85) + sky2 * (castEnv * 0.85);
-    } else if (d.castType === 'laser' && d.castTimer > 0) {
-      // Thrust casting palms straight forward into the beam, sweep weapon arms back dramatically
-      if (slot.role === 'cast') {
-        a1 = a1 * (1 - castEnv * 0.9) + (-0.08 + (slot.back ? -0.14 : 0.08)) * (castEnv * 0.9);
-        a2 = a2 * (1 - castEnv * 0.95) + 0.0 * (castEnv * 0.95);
-      } else if (slot.role === 'axe') {
-        a1 = a1 * (1 - castEnv * 0.85) + (-2.55) * (castEnv * 0.85);
-        a2 = a2 * (1 - castEnv * 0.85) + (-1.95) * (castEnv * 0.85);
-      } else if (slot.role === 'sword') {
-        a1 = a1 * (1 - castEnv * 0.85) + (-1.38) * (castEnv * 0.85);
-        a2 = a2 * (1 - castEnv * 0.85) + (-0.98) * (castEnv * 0.85);
-      } else {
-        a1 = a1 * (1 - castEnv * 0.8) + 0.45 * (castEnv * 0.8);
-        a2 = a2 * (1 - castEnv * 0.8) + 0.08 * (castEnv * 0.8);
-      }
-    }
-
-    const leanOffX = d.lean * 24;
-    const sx = cx + slot.sx + leanOffX;
-    const sy = cy + slot.sy;
-    const ex = sx + Math.cos(a1) * slot.len1;
-    const ey = sy + Math.sin(a1) * slot.len1;
-    const hx = ex + Math.cos(a2) * slot.len2 + kick * 24;
-    const hy = ey + Math.sin(a2) * slot.len2 - kick * 4;
-
-    return {
-      sx, sy, ex, ey, hx, hy,
-      a1, a2,
-      thick: slot.thick,
-      role: slot.role,
-      back: slot.back,
-      glow: Math.max(castEnv, kick)
-    };
-  }
-
-  function getArmHandPosition(idx) {
-    const p = getArmPose(idx);
-    return { x: p.hx, y: p.hy };
-  }
-
+  /* ---------- Ominous Prowling & Striding Movement ---------- */
   function updateDemonMovement(dt, aliveMobs) {
     const d = ARENA.demon;
     const t = ARENA.time;
 
-    // 1. Pick active prowling target X based on battlefield pressure
     const front = aliveMobs[0];
-    let desiredX = DEMON_HOME_X + Math.sin(t * 0.85) * 28;
+    let desiredX = DEMON_HOME_X + Math.sin(t * 0.85) * 26;
     if (front) {
-      if (front.x > 520) {
-        // March menacingly forward to dominate the field
-        desiredX = 205 + Math.sin(t * 1.1) * 18;
-      } else if (front.x < d.x + 150) {
-        // Hold strong ground with slight tactical sway
-        desiredX = 128 + Math.sin(t * 1.35) * 16;
-      } else {
-        desiredX = 166 + Math.sin(t * 1.05) * 24;
-      }
+      if (front.x > 520) desiredX = 200 + Math.sin(t * 1.05) * 18;
+      else if (front.x < d.x + 150) desiredX = 126 + Math.sin(t * 1.3) * 15;
+      else desiredX = 164 + Math.sin(t * 1.0) * 22;
     }
     desiredX = Math.max(DEMON_MIN_X, Math.min(DEMON_MAX_X, desiredX));
 
-    // Smooth heavy colossus inertia
     const dx = desiredX - d.x;
-    const desiredVx = Math.max(-72, Math.min(72, dx * 2.4));
-    d.vx += (desiredVx - d.vx) * Math.min(1, dt * 6);
+    const desiredVx = Math.max(-70, Math.min(70, dx * 2.3));
+    d.vx += (desiredVx - d.vx) * Math.min(1, dt * 5.8);
     d.x = Math.max(DEMON_MIN_X, Math.min(DEMON_MAX_X, d.x + d.vx * dt));
 
-    // Advance stride animation when prowling + slow idle weight shift
     const speedRatio = Math.abs(d.vx) / 55;
-    d.stridePhase += dt * (1.8 + speedRatio * 5.2);
+    d.stridePhase += dt * (1.7 + speedRatio * 5.0);
 
-    // Subtle dust puff on heavy footsteps while striding
     const stompSign = Math.sin(d.stridePhase) >= 0 ? 1 : -1;
-    if (stompSign !== d.lastStompSign && speedRatio > 0.32) {
+    if (stompSign !== d.lastStompSign && speedRatio > 0.3) {
       d.lastStompSign = stompSign;
-      spawnBurst(d.x + (stompSign > 0 ? 22 : -18), FLOOR_Y + 4, '#a8a29e', 3, 45, 160);
+      spawnBurst(d.x + (stompSign > 0 ? 20 : -16), FLOOR_Y + 4, '#a8a29e', 3, 42, 160);
     }
 
-    // 2. Smoothly track closest mob with head/eyes/casting arms
+    // Track nearest advancing enemy with the hooded head & single predatory eye
     let targetAim = 0.04;
     if (front) {
-      const targetY = front.y - front.liftY - front.spec.size * 0.52;
+      const targetY = front.y - front.liftY - front.spec.size * 0.5;
       const headY = d.y - 68;
-      targetAim = Math.max(-0.34, Math.min(0.34, Math.atan2(targetY - headY, Math.max(60, front.x - d.x))));
+      targetAim = Math.max(-0.32, Math.min(0.32, Math.atan2(targetY - headY, Math.max(60, front.x - d.x))));
     }
     d.aimAngle += (targetAim - d.aimAngle) * Math.min(1, dt * 7);
 
-    // 3. Body lunge, drop, lean, recoil & roaring jaw decay
     d.lungeX *= Math.pow(0.03, dt);
     d.recoil = Math.max(0, d.recoil - dt * 58);
-    d.jawOpen = Math.max(0, d.jawOpen - dt * 2.2);
+    d.capeWhip = Math.max(0, d.capeWhip - dt * 1.9);
 
     let targetDrop = 0;
-    let targetLean = 0.08 + (d.vx / 90) * 0.1;
+    let targetLean = 0.09 + (d.vx / 90) * 0.1;
     if (d.castTimer > 0) {
       const env = Math.sin((1 - d.castTimer / Math.max(0.01, d.castDuration)) * Math.PI);
       if (d.castType === 'spikes') {
         targetDrop = 14 * env;
-        targetLean = 0.24 * env;
+        targetLean = 0.22 * env;
       } else if (d.castType === 'fireball') {
-        targetDrop = -10 * env;
-        targetLean = -0.1 * env;
+        targetDrop = -16 * env;
+        targetLean = -0.08 * env;
       } else if (d.castType === 'laser') {
-        targetDrop = 6 * env;
+        targetDrop = 5 * env;
         targetLean = 0.18 * env;
       }
     }
-    d.bodyDrop += (targetDrop - d.bodyDrop) * Math.min(1, dt * 11);
+    d.bodyDrop += (targetDrop - d.bodyDrop) * Math.min(1, dt * 10);
     d.lean += (targetLean - d.lean) * Math.min(1, dt * 9);
   }
 
@@ -1401,20 +1332,20 @@
     ARENA.dimmerTarget = Math.max(0, ARENA.dimmerTarget - dt * 1.15);
 
     const d = ARENA.demon;
-    d.haloAngle += dt * (0.58 + Math.min(2.8, APP.raid.combo * 0.2));
+    d.haloAngle += dt * (0.55 + Math.min(2.8, APP.raid.combo * 0.2));
     if (d.castTimer > 0) {
       d.castTimer = Math.max(0, d.castTimer - dt);
       if (d.castTimer <= 0) d.castType = 'idle';
     }
     d.eyeFlare = Math.max(0, d.eyeFlare - dt * 1.45);
-    for (let i = 0; i < ARM_SLOTS.length; i++) {
-      d.armKick[i] = Math.max(0, d.armKick[i] - dt * 5.2);
+    for (let i = 0; i < SIGIL_SLOTS.length; i++) {
+      d.sigilPulse[i] = Math.max(0, d.sigilPulse[i] - dt * 5.0);
     }
 
     const alive = getAliveMobsSorted();
     updateDemonMovement(dt, alive);
 
-    // Dynamic storm atmosphere as combo ramps up
+    // Dynamic storm atmosphere
     const stormIntensity = Math.min(1, APP.raid.combo / 6);
     if (APP.raid.active && stormIntensity > 0.2) {
       ARENA.stormTimer += dt;
@@ -1425,18 +1356,19 @@
       }
     }
 
-    // Ambient embers & ash
-    if (Math.random() < dt * (15 + stormIntensity * 22)) {
-      const blown = Math.random() < stormIntensity * 0.65;
+    // Ambient dark cloak mist & embers
+    if (Math.random() < dt * (18 + stormIntensity * 22)) {
+      const fromCape = Math.random() < 0.55;
+      const blown = !fromCape && Math.random() < stormIntensity * 0.65;
       pushParticle({
-        x: blown ? VIRTUAL_W - Math.random() * 40 : d.x + (Math.random() - 0.5) * 120,
-        y: blown ? Math.random() * FLOOR_Y : FLOOR_Y - Math.random() * 165,
-        vx: blown ? -220 - Math.random() * 140 : (Math.random() - 0.5) * 24,
-        vy: blown ? -15 + Math.random() * 35 : -30 - Math.random() * 42,
-        r: 1.4 + Math.random() * 2.4,
-        color: Math.random() < 0.55 ? '#d4a656' : '#ef4444',
-        life: 0.7 + Math.random() * 0.6,
-        maxLife: 1.3,
+        x: fromCape ? d.x - 45 - Math.random() * 55 : (blown ? VIRTUAL_W - Math.random() * 40 : d.x + (Math.random() - 0.5) * 110),
+        y: fromCape ? FLOOR_Y - 10 - Math.random() * 90 : (blown ? Math.random() * FLOOR_Y : FLOOR_Y - Math.random() * 165),
+        vx: fromCape ? -55 - Math.random() * 45 : (blown ? -220 - Math.random() * 140 : (Math.random() - 0.5) * 24),
+        vy: fromCape ? -18 - Math.random() * 26 : (blown ? -15 + Math.random() * 35 : -30 - Math.random() * 42),
+        r: fromCape ? 2.5 + Math.random() * 4.0 : 1.4 + Math.random() * 2.4,
+        color: fromCape ? (Math.random() < 0.65 ? 'rgba(20, 10, 32, 0.7)' : '#dc2626') : (Math.random() < 0.55 ? '#d4a656' : '#ef4444'),
+        life: 0.65 + Math.random() * 0.55,
+        maxLife: 1.2,
         gravity: -10
       });
     }
@@ -1450,7 +1382,7 @@
       }
     }
 
-    // Passive Ancient Demon Lord pressure while reading
+    // Passive Demon Lord pressure
     if (APP.raid.active && alive.length > 0) {
       ARENA.passiveTimer += dt;
       if (ARENA.passiveTimer >= 3.2) {
@@ -1648,13 +1580,13 @@
       if (s.age >= s.dur) ARENA.spikes.splice(i, 1);
     }
 
-    // Update World-Splitting Void Lasers (anchored live to Demon Lord's position!)
+    // Update World-Splitting Void Lasers
     for (let i = ARENA.lasers.length - 1; i >= 0; i--) {
       const l = ARENA.lasers[i];
       l.age += dt;
       const { cx, cy } = getDemonAnchor();
-      l.x = cx + 68;
-      l.y = cy - 10;
+      l.x = cx + 66;
+      l.y = cy - 16;
 
       if (l.age < l.chargeDur) {
         for (let k = 0; k < 2; k++) {
@@ -1675,6 +1607,7 @@
       if (!l.hasHit && l.age >= l.chargeDur) {
         l.hasHit = true;
         d.recoil = 24;
+        d.capeWhip = 1.4;
         ARENA.hitstop = 0.075;
         ARENA.splitScar = 1.0;
         ARENA.splitScarY = l.y;
@@ -1871,7 +1804,6 @@
 
     drawGroundScars(ctx);
 
-    // Dynamic defensive barrier glyph ahead of the prowling Boss
     const stopX = getMeleeStopX();
     ctx.save();
     ctx.strokeStyle = ARENA.zenMode ? 'rgba(96, 165, 250, 0.52)' : 'rgba(212, 166, 86, 0.34)';
@@ -1886,7 +1818,7 @@
     drawGroundSpikes(ctx);
     drawRiftWaves(ctx);
 
-    // Hulking 3/4 Side-Facing Ancient Demon Lord
+    // Ominous Bulky Caped Side-Facing Demon Lord (No Arms)
     drawAncientDemonLord(ctx);
 
     // Marching PNG Mobs
@@ -2099,10 +2031,8 @@
     });
   }
 
-  /* ---------- Hulking 3/4-Profile Ancient Demon Lord Renderer ---------- */
-
-  // Draws a thick, muscular/armored tapered limb segment (polygon + armor plate highlight + magma vein)
-  function drawBulkySegment(ctx, x1, y1, x2, y2, r1, r2, isBack, glow) {
+  /* ---------- Ominous Bulky Caped Side-Facing Demon Lord (Armless) ---------- */
+  function drawBulkySegment(ctx, x1, y1, x2, y2, r1, r2, isBack) {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const len = Math.hypot(dx, dy) || 1;
@@ -2110,7 +2040,7 @@
     const ny = dx / len;
     const midX = (x1 + x2) * 0.5;
     const midY = (y1 + y2) * 0.5;
-    const bulge = Math.max(r1, r2) * 1.18;
+    const bulge = Math.max(r1, r2) * 1.15;
 
     ctx.save();
     const grad = ctx.createLinearGradient(
@@ -2118,19 +2048,17 @@
       midX - nx * bulge, midY - ny * bulge
     );
     if (isBack) {
-      grad.addColorStop(0, '#2a1826');
-      grad.addColorStop(0.5, '#170d1a');
-      grad.addColorStop(1, '#09050d');
+      grad.addColorStop(0, '#221224');
+      grad.addColorStop(0.55, '#120918');
+      grad.addColorStop(1, '#07040b');
     } else {
-      grad.addColorStop(0, '#4a2b3f');
-      grad.addColorStop(0.45, '#251526');
-      grad.addColorStop(1, '#0e0713');
+      grad.addColorStop(0, '#3e2236');
+      grad.addColorStop(0.45, '#1f1022');
+      grad.addColorStop(1, '#0b0612');
     }
-
     ctx.fillStyle = grad;
-    ctx.strokeStyle = isBack ? '#7c5c30' : (glow > 0.35 ? '#fef08a' : '#d4a656');
-    ctx.lineWidth = isBack ? 1.4 : 2.0;
-
+    ctx.strokeStyle = isBack ? '#6b4f28' : '#c99b4e';
+    ctx.lineWidth = isBack ? 1.4 : 1.9;
     ctx.beginPath();
     ctx.moveTo(x1 + nx * r1, y1 + ny * r1);
     ctx.quadraticCurveTo(midX + nx * bulge, midY + ny * bulge, x2 + nx * r2, y2 + ny * r2);
@@ -2139,231 +2067,86 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
-    // Glowing magma fissure vein coursing along the limb
-    ctx.strokeStyle = glow > 0.3 ? '#fef08a' : (isBack ? 'rgba(239, 68, 68, 0.55)' : '#f97316');
-    ctx.lineWidth = isBack ? 1.4 : 2.2;
-    ctx.beginPath();
-    ctx.moveTo(x1 + dx * 0.16, y1 + dy * 0.16);
-    ctx.lineTo(midX + nx * (bulge * 0.22), midY + ny * (bulge * 0.22));
-    ctx.lineTo(x1 + dx * 0.84, y1 + dy * 0.84);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawMoltenWeapon(ctx, hx, hy, angle, type, glow) {
-    ctx.save();
-    ctx.translate(hx, hy);
-    ctx.rotate(angle);
-
-    if (type === 'axe') {
-      // Heavy jagged volcanic war-axe
-      ctx.strokeStyle = '#3f2a22';
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-22, 0);
-      ctx.lineTo(54, 0);
-      ctx.stroke();
-      ctx.strokeStyle = '#d4a656';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      // Double-bearded obsidian-magma axe head
-      const bg = ctx.createLinearGradient(24, -32, 56, 32);
-      bg.addColorStop(0, '#fef08a');
-      bg.addColorStop(0.35, '#f97316');
-      bg.addColorStop(0.7, '#291015');
-      bg.addColorStop(1, '#14080e');
-      ctx.fillStyle = bg;
-      ctx.strokeStyle = glow > 0.25 ? '#fef08a' : '#f97316';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(26, -6);
-      ctx.quadraticCurveTo(36, -30, 56, -34);
-      ctx.quadraticCurveTo(46, -12, 52, 0);
-      ctx.quadraticCurveTo(46, 12, 56, 34);
-      ctx.quadraticCurveTo(36, 30, 26, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Top spear spike
-      ctx.fillStyle = '#fde68a';
-      ctx.beginPath();
-      ctx.moveTo(50, -5);
-      ctx.lineTo(68, 0);
-      ctx.lineTo(50, 5);
-      ctx.closePath();
-      ctx.fill();
-    } else if (type === 'sword') {
-      // Colossal molten obsidian greatsword
-      ctx.strokeStyle = '#523426';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(-16, 0);
-      ctx.lineTo(8, 0);
-      ctx.stroke();
-
-      // Crossguard
-      ctx.fillStyle = '#d4a656';
-      ctx.beginPath();
-      ctx.moveTo(6, -14);
-      ctx.lineTo(13, -8);
-      ctx.lineTo(13, 8);
-      ctx.lineTo(6, 14);
-      ctx.lineTo(2, 0);
-      ctx.closePath();
-      ctx.fill();
-
-      // Jagged glowing blade
-      const sg = ctx.createLinearGradient(12, 0, 82, 0);
-      sg.addColorStop(0, '#1e0c16');
-      sg.addColorStop(0.55, '#991b1b');
-      sg.addColorStop(0.85, '#f97316');
-      sg.addColorStop(1, '#fef08a');
-      ctx.fillStyle = sg;
-      ctx.strokeStyle = glow > 0.25 ? '#fef08a' : '#fb923c';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(12, -7);
-      ctx.lineTo(54, -9);
-      ctx.lineTo(84, 0);
-      ctx.lineTo(54, 9);
-      ctx.lineTo(12, 7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Molten fuller line
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(16, 0);
-      ctx.lineTo(70, 0);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function drawBulkyArm(ctx, pose) {
-    const isBack = pose.back;
-    const t = pose.thick;
-
-    // Upper muscular arm (deltoid -> elbow)
-    drawBulkySegment(ctx, pose.sx, pose.sy, pose.ex, pose.ey, t * 1.1, t * 0.85, isBack, pose.glow);
-
-    // Spiked armored elbow guard
-    ctx.save();
-    ctx.translate(pose.ex, pose.ey);
-    ctx.rotate(pose.a1);
-    ctx.fillStyle = isBack ? '#241428' : '#351d36';
-    ctx.strokeStyle = pose.glow > 0.25 ? '#fde047' : '#d4a656';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(-6, -t * 0.9);
-    ctx.lineTo(10, -t * 0.45);
-    ctx.lineTo(4, t * 0.95);
-    ctx.lineTo(-12, t * 0.35);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // Thick armored bracer/forearm (elbow -> gauntlet)
-    drawBulkySegment(ctx, pose.ex, pose.ey, pose.hx, pose.hy, t * 0.92, t * 0.72, isBack, pose.glow);
-
-    // 3/4 tilted golden spell ring around casting wrists
-    if (pose.role === 'cast') {
-      ctx.save();
-      ctx.translate(pose.hx - Math.cos(pose.a2) * 10, pose.hy - Math.sin(pose.a2) * 10);
-      ctx.rotate(pose.a2);
-      ctx.scale(0.42, 1);
-      ctx.strokeStyle = pose.glow > 0.2 ? '#fef08a' : 'rgba(212, 166, 86, 0.75)';
-      ctx.lineWidth = 2.2 + pose.glow * 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, 19 + pose.glow * 6, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Weapon held in weapon arms
-    if (pose.role === 'axe' || pose.role === 'sword') {
-      drawMoltenWeapon(ctx, pose.hx, pose.hy, pose.a2 + (pose.role === 'axe' ? 0.35 : -0.15), pose.role, pose.glow);
-    }
-
-    // Heavy clawed gauntlet + glowing magma/arcane palm
-    ctx.save();
-    const handR = (isBack ? 8.5 : 10.5) + pose.glow * 5;
-    const g = ctx.createRadialGradient(pose.hx, pose.hy, 1, pose.hx, pose.hy, handR * 2.1);
-    g.addColorStop(0, pose.glow > 0.2 ? '#fef9c3' : '#fbbf24');
-    g.addColorStop(0.45, pose.glow > 0.2 ? 'rgba(239, 68, 68, 0.88)' : 'rgba(185, 28, 28, 0.5)');
-    g.addColorStop(1, 'rgba(185, 28, 28, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(pose.hx, pose.hy, handR * 2.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Armored fist knuckle plate
-    ctx.fillStyle = isBack ? '#1c1022' : '#2c1830';
-    ctx.strokeStyle = '#e7c078';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(pose.hx, pose.hy, isBack ? 6.5 : 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Sharp armored claws pointing along forearm
-    ctx.strokeStyle = pose.glow > 0.25 ? '#fef08a' : '#e7c078';
-    ctx.lineWidth = 2.0;
-    [-0.48, -0.14, 0.2, 0.52].forEach((off) => {
-      ctx.beginPath();
-      ctx.moveTo(pose.hx + Math.cos(pose.a2 + off) * 5, pose.hy + Math.sin(pose.a2 + off) * 5);
-      ctx.lineTo(pose.hx + Math.cos(pose.a2 + off) * (isBack ? 14 : 17), pose.hy + Math.sin(pose.a2 + off) * (isBack ? 14 : 17));
-      ctx.stroke();
-    });
     ctx.restore();
   }
 
   function drawBulkyLeg(ctx, hipX, hipY, footX, footY, isBack) {
-    // Simple forward-bent armored knee solver for 3/4 colossus stance facing RIGHT
-    const midX = (hipX + footX) * 0.5 + 16;
+    const midX = (hipX + footX) * 0.5 + 14;
     const midY = (hipY + footY) * 0.5 - 4;
     const thighR = isBack ? 16 : 19;
-    const shinR = isBack ? 12.5 : 15;
+    const shinR = isBack ? 13 : 15.5;
 
-    // Massive armored thigh
-    drawBulkySegment(ctx, hipX, hipY, midX, midY, thighR, shinR * 0.95, isBack, 0.15);
-    // Massive armored shin/greave
-    drawBulkySegment(ctx, midX, midY, footX, footY - 8, shinR * 1.05, shinR * 0.8, isBack, 0.15);
+    drawBulkySegment(ctx, hipX, hipY, midX, midY, thighR, shinR * 0.95, isBack);
+    drawBulkySegment(ctx, midX, midY, footX, footY - 8, shinR * 1.05, shinR * 0.82, isBack);
 
-    // Spiked knee guard facing right
     ctx.save();
-    ctx.fillStyle = isBack ? '#1c1020' : '#301a32';
-    ctx.strokeStyle = isBack ? '#8a6938' : '#e7c078';
+    ctx.fillStyle = isBack ? '#180d1e' : '#2c1730';
+    ctx.strokeStyle = isBack ? '#7a5c30' : '#d4a656';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(midX - 6, midY - 12);
+    ctx.moveTo(midX - 5, midY - 11);
     ctx.lineTo(midX + 14, midY - 4);
-    ctx.lineTo(midX + 6, midY + 12);
-    ctx.lineTo(midX - 10, midY + 4);
+    ctx.lineTo(midX + 6, midY + 11);
+    ctx.lineTo(midX - 8, midY + 4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Heavy clawed demonic sabaton boot facing RIGHT
-    ctx.fillStyle = isBack ? '#120a18' : '#1f1124';
-    ctx.strokeStyle = isBack ? '#7c5c30' : '#d4a656';
+    // Heavy armored sabaton facing strictly RIGHT
+    ctx.fillStyle = isBack ? '#100816' : '#1b0f22';
+    ctx.strokeStyle = isBack ? '#6e522a' : '#d4a656';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(footX - 14, footY - 10);
     ctx.lineTo(footX + 14, footY - 10);
-    ctx.lineTo(footX + 28, footY + 2);
+    ctx.lineTo(footX + 29, footY + 2);
     ctx.lineTo(footX - 16, footY + 2);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  }
+
+  function drawOrbitingSigils(ctx) {
+    const t = ARENA.time;
+    const d = ARENA.demon;
+    for (let i = 0; i < SIGIL_SLOTS.length; i++) {
+      const s = getSigilPosition(i);
+      const glow = Math.max(s.pulse, d.eyeFlare * 0.65);
+
+      ctx.save();
+      ctx.translate(s.x, s.y);
+
+      // Outer crimson-gold aura
+      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, s.r * 1.9);
+      g.addColorStop(0, glow > 0.25 ? '#fef9c3' : 'rgba(251, 191, 36, 0.85)');
+      g.addColorStop(0.45, glow > 0.25 ? 'rgba(239, 68, 68, 0.85)' : 'rgba(185, 28, 28, 0.4)');
+      g.addColorStop(1, 'rgba(185, 28, 28, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.r * 1.9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tilted side-profile arcane ring facing right
+      ctx.scale(0.48, 1);
+      ctx.rotate(t * (i % 2 === 0 ? 2.2 : -2.2) + i);
+      ctx.strokeStyle = glow > 0.25 ? '#fef08a' : '#d4a656';
+      ctx.lineWidth = 1.8 + glow * 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner diamond shard
+      ctx.fillStyle = glow > 0.25 ? '#ffffff' : '#fbbf24';
+      ctx.beginPath();
+      ctx.moveTo(0, -s.r * 0.45);
+      ctx.lineTo(s.r * 0.45, 0);
+      ctx.lineTo(0, s.r * 0.45);
+      ctx.lineTo(-s.r * 0.45, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   function drawAncientDemonLord(ctx) {
@@ -2372,317 +2155,382 @@
     const { cx, cy } = getDemonAnchor();
     const comboPower = Math.min(1, APP.raid.combo / 6);
     const moveFactor = Math.min(1, Math.abs(d.vx) / 38);
+    const whip = 1 + d.capeWhip * 1.35 + comboPower * 0.45;
+    const windShift = 22 + d.capeWhip * 34 + Math.max(0, d.vx * 0.35) + d.lungeX * 0.65;
 
-    // 1. Massive Ground Contact Shadow
+    // 1. Massive Ominous Ground Shadow stretching under his giant cape
     ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
     ctx.beginPath();
-    ctx.ellipse(cx + 8, FLOOR_Y + 7, 82, 17, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - 12, FLOOR_Y + 7, 108, 18, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // 2. Pulsing Abyssal Colossus Aura
+    // 2. Dark Pulsing Sovereign Aura
     ctx.save();
-    const auraR = 116 + comboPower * 30 + Math.sin(t * 3.0) * 8 + d.eyeFlare * 44;
-    const aura = ctx.createRadialGradient(cx + 8, cy - 12, 14, cx + 8, cy - 12, auraR);
-    aura.addColorStop(0, d.castType === 'laser' ? 'rgba(254, 240, 138, 0.55)' : 'rgba(220, 38, 38, 0.42)');
-    aura.addColorStop(0.55, 'rgba(88, 28, 135, 0.28)');
-    aura.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    const auraR = 128 + comboPower * 30 + Math.sin(t * 2.8) * 9 + d.eyeFlare * 46;
+    const aura = ctx.createRadialGradient(cx + 4, cy - 16, 16, cx + 4, cy - 16, auraR);
+    aura.addColorStop(0, d.castType === 'laser' ? 'rgba(254, 240, 138, 0.52)' : 'rgba(185, 28, 28, 0.42)');
+    aura.addColorStop(0.5, 'rgba(68, 16, 102, 0.32)');
+    aura.addColorStop(1, 'rgba(10, 14, 24, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(cx + 8, cy - 12, auraR, 0, Math.PI * 2);
+    ctx.arc(cx + 4, cy - 16, auraR, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // 3. 3/4 Perspective-Tilted Runic Halo behind his broad back
+    // 3. Tilted Ancient Runic Halo behind his towering mantle
     ctx.save();
-    ctx.translate(cx - 10, cy - 42);
-    ctx.rotate(-0.18 + d.lean * 0.4);
-    ctx.scale(0.62, 1);
+    ctx.translate(cx - 14, cy - 48);
+    ctx.rotate(-0.2 + d.lean * 0.35);
+    ctx.scale(0.58, 1);
 
     ctx.save();
     ctx.rotate(d.haloAngle);
-    ctx.strokeStyle = 'rgba(212, 166, 86, 0.68)';
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.65)';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(0, 0, 68, 0, Math.PI * 2);
+    ctx.arc(0, 0, 72, 0, Math.PI * 2);
     ctx.stroke();
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      ctx.fillStyle = i % 2 === 0 ? '#fde68a' : '#f87171';
+      ctx.fillStyle = i % 2 === 0 ? '#fde68a' : '#ef4444';
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 68, Math.sin(a) * 68, 3.6 + comboPower * 1.3, 0, Math.PI * 2);
+      ctx.arc(Math.cos(a) * 72, Math.sin(a) * 72, 3.6 + comboPower * 1.4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
 
     ctx.save();
-    ctx.rotate(-d.haloAngle * 0.72);
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+    ctx.rotate(-d.haloAngle * 0.7);
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.52)';
     ctx.lineWidth = 2.2;
-    ctx.setLineDash([9, 6]);
+    ctx.setLineDash([10, 6]);
     ctx.beginPath();
-    ctx.arc(0, 0, 84, 0, Math.PI * 2);
+    ctx.arc(0, 0, 90, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
-
     ctx.restore();
 
-    // 4. Far-Side (Rear) 3 Bulky Arms
-    for (let i = 0; i < 3; i++) {
-      drawBulkyArm(ctx, getArmPose(i));
-    }
+    // 4. Giant Far-Side Under-Cape (deep crimson-black inner shadow sweeping far LEFT)
+    const w1 = Math.sin(t * 3.2 * whip) * (9 + d.capeWhip * 10);
+    const w2 = Math.sin(t * 3.9 * whip + 1.3) * (8 + d.capeWhip * 9);
+    const w3 = Math.sin(t * 2.9 * whip + 2.6) * (10 + d.capeWhip * 10);
 
-    // 5. Heavy Billowing War-Cloak flowing backward to the LEFT
-    const wind = 16 + Math.max(0, d.vx * 0.25) + d.lungeX * 0.6;
     ctx.save();
-    const cloakGrad = ctx.createLinearGradient(cx - 86, cy - 30, cx + 10, FLOOR_Y);
-    cloakGrad.addColorStop(0, '#2a0f28');
-    cloakGrad.addColorStop(0.55, '#190b22');
-    cloakGrad.addColorStop(1, 'rgba(11, 15, 23, 0.25)');
-    ctx.fillStyle = cloakGrad;
-    ctx.strokeStyle = 'rgba(212, 166, 86, 0.35)';
-    ctx.lineWidth = 1.6;
+    const backCapeGrad = ctx.createLinearGradient(cx - 120 - windShift, cy - 50, cx + 40, FLOOR_Y);
+    backCapeGrad.addColorStop(0, '#3a0a18');
+    backCapeGrad.addColorStop(0.55, '#190512');
+    backCapeGrad.addColorStop(1, '#07030a');
+    ctx.fillStyle = backCapeGrad;
     ctx.beginPath();
-    ctx.moveTo(cx - 26, cy - 48);
-    ctx.quadraticCurveTo(cx - 66 - wind * 0.4, cy + 8, cx - 78 - wind * 0.5 + Math.sin(t * 3.2) * 8, FLOOR_Y - 12);
-    ctx.lineTo(cx - 52 + Math.sin(t * 3.6 + 1) * 7, FLOOR_Y - 22);
-    ctx.lineTo(cx - 34 + Math.sin(t * 2.9 + 2) * 6, FLOOR_Y - 6);
-    ctx.lineTo(cx - 6, cy + 36);
+    ctx.moveTo(cx + 22, cy - 54);
+    ctx.quadraticCurveTo(cx - 56 - windShift * 0.65, cy - 18, cx - 108 - windShift + w1, FLOOR_Y - 18);
+    ctx.lineTo(cx - 72 - windShift * 0.6 + w2, FLOOR_Y - 4);
+    ctx.lineTo(cx - 34 + w3 * 0.6, FLOOR_Y - 14);
+    ctx.lineTo(cx + 32, FLOOR_Y - 12);
+    ctx.quadraticCurveTo(cx + 46, cy + 10, cx + 38, cy - 42);
     ctx.closePath();
     ctx.fill();
-    ctx.stroke();
     ctx.restore();
 
-    // 6. Grounded Striding Bulky Armored Legs
-    const strideR = Math.sin(d.stridePhase) * 20 * (0.28 + moveFactor * 0.72);
-    const liftR = Math.max(0, Math.cos(d.stridePhase)) * 12 * moveFactor;
+    // 5. Heavy Armored Striding Legs peeking beneath the massive cloak
+    const strideR = Math.sin(d.stridePhase) * 19 * (0.28 + moveFactor * 0.72);
+    const liftR = Math.max(0, Math.cos(d.stridePhase)) * 11 * moveFactor;
     const strideL = -strideR;
-    const liftL = Math.max(0, -Math.cos(d.stridePhase)) * 12 * moveFactor;
+    const liftL = Math.max(0, -Math.cos(d.stridePhase)) * 11 * moveFactor;
 
-    // Far-side (right-forward) leg behind waist
-    drawBulkyLeg(ctx, cx + 18, cy + 28, cx + 28 + strideR, FLOOR_Y - liftR, true);
-    // Near-side (left-planted) leg in foreground
-    drawBulkyLeg(ctx, cx - 16, cy + 30, cx - 22 + strideL, FLOOR_Y - liftL, false);
+    drawBulkyLeg(ctx, cx + 18, cy + 30, cx + 26 + strideR, FLOOR_Y - liftR, true);
+    drawBulkyLeg(ctx, cx - 12, cy + 32, cx - 16 + strideL, FLOOR_Y - liftL, false);
 
-    // 7. Massive Bulky 3/4-Angled Armored Torso (Facing RIGHT)
+    // 6. Hulking Armored Chest & Broad Side-Facing Torso (under parted front cloak)
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(d.lean);
 
-    // Jagged dorsal obsidian spine spikes along the back (left edge)
-    ctx.fillStyle = '#1b0f22';
-    ctx.strokeStyle = '#d4a656';
-    ctx.lineWidth = 1.6;
-    [
-      [-34, -44, -56, -62, -26, -24],
-      [-38, -22, -58, -32, -30, -4],
-      [-34, -2,  -50, -6,  -26, 14]
-    ].forEach(([x1, y1, tx, ty, x2, y2]) => {
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(tx, ty);
-      ctx.lineTo(x2, y2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    });
-
-    // Broad muscular obsidian chest plate (wider & projecting right!)
-    const torsoGrad = ctx.createLinearGradient(-38, -56, 48, 38);
-    torsoGrad.addColorStop(0, '#3a2236');
-    torsoGrad.addColorStop(0.42, '#1d1024');
-    torsoGrad.addColorStop(1, '#0b0612');
-    ctx.fillStyle = torsoGrad;
+    // Broad obsidian-iron chest projecting RIGHT
+    const chestGrad = ctx.createLinearGradient(-20, -58, 56, 36);
+    chestGrad.addColorStop(0, '#361f34');
+    chestGrad.addColorStop(0.45, '#190e20');
+    chestGrad.addColorStop(1, '#08040e');
+    ctx.fillStyle = chestGrad;
     ctx.strokeStyle = d.eyeFlare > 0.4 ? '#fef08a' : '#d4a656';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(-36, -48);   // back shoulder
-    ctx.lineTo(14, -56);    // upper collarbone
-    ctx.lineTo(44, -36);    // protruding right chest
-    ctx.lineTo(42, -2);     // broad lower pectoral
-    ctx.lineTo(28, 32);     // armored front hip
-    ctx.lineTo(-4, 42);     // armored belt point
-    ctx.lineTo(-28, 28);    // rear hip
-    ctx.lineTo(-38, -12);   // thick lat/back
+    ctx.moveTo(-34, -56);
+    ctx.lineTo(22, -60);
+    ctx.lineTo(54, -36);   // massive barrel-chested front profile
+    ctx.lineTo(48, 4);
+    ctx.lineTo(34, 38);
+    ctx.lineTo(-18, 44);
+    ctx.lineTo(-42, 10);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Segmented armored rib / abs plates & glowing magma cracks across the chest
-    ctx.strokeStyle = d.eyeFlare > 0.3 ? '#fef08a' : '#f97316';
+    // Glowing molten armor seams across his thick chest
+    ctx.strokeStyle = d.eyeFlare > 0.35 ? '#fef08a' : '#f97316';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(16, -42); ctx.lineTo(20, -14); ctx.lineTo(14, 24);
-    ctx.moveTo(-8, -28); ctx.lineTo(18, -14); ctx.lineTo(38, -20);
-    ctx.moveTo(-12, -2); ctx.lineTo(16, 4);   ctx.lineTo(34, -2);
-    ctx.moveTo(-8, 16);  ctx.lineTo(14, 20);  ctx.lineTo(28, 14);
+    ctx.moveTo(22, -46); ctx.lineTo(30, -14); ctx.lineTo(22, 26);
+    ctx.moveTo(6, -24);  ctx.lineTo(30, -14); ctx.lineTo(50, -18);
+    ctx.moveTo(4, 2);    ctx.lineTo(26, 6);   ctx.lineTo(44, 0);
     ctx.stroke();
 
-    // Heavy armored war-belt & magma-trimmed tasset skirt
-    ctx.fillStyle = '#140b1c';
-    ctx.strokeStyle = '#e7c078';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-26, 22);
-    ctx.lineTo(30, 22);
-    ctx.lineTo(26, 36);
-    ctx.lineTo(4, 48);
-    ctx.lineTo(-22, 36);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Abyssal Furnace Chest Core shifted right for 3/4 rotation!
-    const coreX = 20;
-    const coreY = -18;
-    const coreR = 12 + comboPower * 3.5 + Math.sin(t * 4.5) * 2.2 + d.eyeFlare * 6.5;
-    const coreGrad = ctx.createRadialGradient(coreX, coreY, 1, coreX, coreY, coreR * 2.2);
+    // Pulsing Abyssal Core Gem on forward-facing right chest
+    const coreX = 32;
+    const coreY = -16;
+    const coreR = 13 + comboPower * 3.5 + Math.sin(t * 4.4) * 2.2 + d.eyeFlare * 7;
+    const coreGrad = ctx.createRadialGradient(coreX, coreY, 1, coreX, coreY, coreR * 2.1);
     coreGrad.addColorStop(0, '#ffffff');
     coreGrad.addColorStop(0.28, '#fef08a');
     coreGrad.addColorStop(0.58, '#ef4444');
     coreGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(coreX, coreY, coreR * 2.2, 0, Math.PI * 2);
+    ctx.arc(coreX, coreY, coreR * 2.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // 8. Fierce 3/4 Side-Facing Horned Demon Head (Looking RIGHT at the Mobs!)
-    ctx.save();
-    ctx.translate(16, -66);
-    ctx.rotate(d.aimAngle * 0.45);
+    // 7. Towering Spiked Collar / Mantle rising behind his hooded head
+    const collarGrad = ctx.createLinearGradient(-46, -98, 22, -32);
+    collarGrad.addColorStop(0, '#2c112b');
+    collarGrad.addColorStop(0.55, '#15081d');
+    collarGrad.addColorStop(1, '#09040e');
+    ctx.fillStyle = collarGrad;
+    ctx.strokeStyle = '#d4a656';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-36, -50);
+    ctx.quadraticCurveTo(-52, -82, -26, -104); // towering ominous collar peak
+    ctx.quadraticCurveTo(-6, -86, 12, -74);
+    ctx.lineTo(28, -52);
+    ctx.lineTo(-22, -40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
 
-    // Massive back-sweeping serrated horn (curving left & upward)
-    ctx.fillStyle = '#1b1124';
+    // 8. Ominous STRICT SIDE-PROFILE Hooded & Horned Head (Looking 100% RIGHT at Enemies!)
+    ctx.save();
+    ctx.translate(22, -70);
+    ctx.rotate(d.aimAngle * 0.5);
+
+    // Far-side sweeping dark obsidian horn (offset slightly behind & further right for side-profile depth)
+    ctx.fillStyle = '#140b1d';
+    ctx.strokeStyle = '#9c783c';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(4, -14);
+    ctx.quadraticCurveTo(30, -34, 38, -58);
+    ctx.quadraticCurveTo(20, -36, -2, -22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Deep Shadowed Sovereign Hood & Sharp Profile Visor facing strictly RIGHT
+    const hoodGrad = ctx.createLinearGradient(-32, -28, 30, 18);
+    hoodGrad.addColorStop(0, '#29102c');
+    hoodGrad.addColorStop(0.55, '#130719');
+    hoodGrad.addColorStop(1, '#06020a');
+    ctx.fillStyle = hoodGrad;
+    ctx.strokeStyle = '#d4a656';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-34, 10);                    // heavy draped hood back
+    ctx.quadraticCurveTo(-28, -28, -2, -30); // high ominous hood crown
+    ctx.quadraticCurveTo(18, -30, 34, -14);  // sharp jutting hood peak pointing RIGHT
+    ctx.lineTo(22, -6);                      // recessed dark shadow face opening
+    ctx.lineTo(26, 8);                       // armored jaw/chin guard facing RIGHT
+    ctx.lineTo(4, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Pitch-black shadow void inside the right-facing hood opening
+    ctx.fillStyle = '#040108';
+    ctx.beginPath();
+    ctx.moveTo(2, -16);
+    ctx.lineTo(28, -12);
+    ctx.lineTo(22, 10);
+    ctx.lineTo(2, 12);
+    ctx.closePath();
+    ctx.fill();
+
+    // Fiery mist venting forward from beneath the hood when casting
+    if (d.eyeFlare > 0.25) {
+      const mGrad = ctx.createRadialGradient(22, 4, 1, 22, 4, 18 + d.eyeFlare * 14);
+      mGrad.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+      mGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.55)');
+      mGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = mGrad;
+      ctx.beginPath();
+      ctx.arc(22, 4, 18 + d.eyeFlare * 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // SINGLE Fierce Predatory Glowing Eye in Side Profile (staring strictly RIGHT at the mobs!)
+    ctx.save();
+    // Trailing glowing eye-flame ribbon streaming left into shadow
+    const trailGrad = ctx.createLinearGradient(18, -6, -12, -12);
+    trailGrad.addColorStop(0, d.eyeFlare > 0.35 ? 'rgba(254, 249, 195, 0.95)' : 'rgba(251, 191, 36, 0.8)');
+    trailGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.55)');
+    trailGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.strokeStyle = trailGrad;
+    ctx.lineWidth = 4 + d.eyeFlare * 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(18, -6);
+    ctx.quadraticCurveTo(4, -9 + Math.sin(t * 9) * 2.5, -10 - d.eyeFlare * 10, -13 + Math.cos(t * 8) * 3);
+    ctx.stroke();
+
+    // Sharp glowing eye slit pointing right
+    ctx.shadowColor = '#fbbf24';
+    ctx.shadowBlur = 14 + d.eyeFlare * 18;
+    ctx.fillStyle = d.eyeFlare > 0.3 ? '#ffffff' : '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(11, -7);
+    ctx.lineTo(25, -9);
+    ctx.lineTo(21, -2);
+    ctx.lineTo(13, -3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Huge Foreground Curved Obsidian Horn piercing out the side of the hood!
+    const hornGrad = ctx.createLinearGradient(-8, -14, 26, -66);
+    hornGrad.addColorStop(0, '#1c1024');
+    hornGrad.addColorStop(0.65, '#3b1c26');
+    hornGrad.addColorStop(1, '#e7c078');
+    ctx.fillStyle = hornGrad;
     ctx.strokeStyle = '#e7c078';
     ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.moveTo(-6, -12);
-    ctx.quadraticCurveTo(-40, -28, -42, -62);
-    ctx.quadraticCurveTo(-24, -40, 2, -22);
+    ctx.moveTo(-10, -10);
+    ctx.quadraticCurveTo(-24, -40, 26, -66); // sweeps back then curves menacingly forward-right!
+    ctx.quadraticCurveTo(-2, -36, 4, -14);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Thick forward-sweeping demon horn (curving up & forward-right)
-    ctx.beginPath();
-    ctx.moveTo(8, -14);
-    ctx.quadraticCurveTo(32, -32, 30, -60);
-    ctx.quadraticCurveTo(16, -38, 0, -22);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Floating Blazing Sovereign Crown above horned brow
-    const crownBob = Math.sin(t * 4.2) * 2.6;
+    // Floating Cracked Ember-Gold Sovereign Crown tilted slightly right
+    const crownBob = Math.sin(t * 4.0) * 2.6;
+    ctx.save();
+    ctx.translate(4, -40 + crownBob);
+    ctx.rotate(0.14);
     ctx.fillStyle = '#f97316';
     ctx.strokeStyle = '#fef08a';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(-14, -34 + crownBob);
-    ctx.lineTo(-10, -48 + crownBob);
-    ctx.lineTo(-2, -39 + crownBob);
-    ctx.lineTo(6, -54 + crownBob);
-    ctx.lineTo(14, -39 + crownBob);
-    ctx.lineTo(22, -46 + crownBob);
-    ctx.lineTo(18, -32 + crownBob);
+    ctx.moveTo(-16, 4);
+    ctx.lineTo(-12, -10);
+    ctx.lineTo(-4, -1);
+    ctx.lineTo(4, -16);
+    ctx.lineTo(12, -1);
+    ctx.lineTo(18, -8);
+    ctx.lineTo(15, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore(); // end head transform
+
+    // 9. MASSIVE LAYERED FOREGROUND SOVEREIGN CAPE (Draped heavily over his bulky frame — no arms!)
+    ctx.save();
+    const capeGrad = ctx.createLinearGradient(-115 - windShift, -46, 36, 118);
+    capeGrad.addColorStop(0, '#2a0f2b');
+    capeGrad.addColorStop(0.4, '#15081d');
+    capeGrad.addColorStop(0.8, '#0b0512');
+    capeGrad.addColorStop(1, '#050209');
+    ctx.fillStyle = capeGrad;
+    ctx.strokeStyle = '#d4a656';
+    ctx.lineWidth = 2.0;
+
+    // Sweeping bulky cloak covering the entire near-side torso & flowing violently left
+    ctx.beginPath();
+    ctx.moveTo(22, -52);                                                  // upper front clasp
+    ctx.quadraticCurveTo(10, -8, 18, 44);                                 // heavy front cloak drape
+    ctx.quadraticCurveTo(10, 82, 4 + w3 * 0.4, 102);                      // front hem near floor
+    ctx.lineTo(-22 + w2 * 0.5, 92);                                       // tatter notch 1
+    ctx.lineTo(-46 - windShift * 0.35 + w1 * 0.7, 108);                   // deep sweeping trail 2
+    ctx.lineTo(-70 - windShift * 0.55 + w2, 92);                          // tatter notch 2
+    ctx.lineTo(-104 - windShift + w3, 100 - d.capeWhip * 18);             // huge billowing outer tail!
+    ctx.quadraticCurveTo(-78 - windShift * 0.65, 22, -56 - windShift * 0.2, -34); // sweeping back curve
+    ctx.quadraticCurveTo(-40, -64, -12, -62);                             // hulking upper back/shoulder arch
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Sculpted 3/4 Armored Demon Skull / Helm facing RIGHT
-    ctx.fillStyle = '#110a1a';
-    ctx.strokeStyle = '#d4a656';
-    ctx.lineWidth = 2.2;
+    // Glowing crimson inner fold + golden runic border trim along the front cloak edge
+    ctx.strokeStyle = d.eyeFlare > 0.35 ? '#fef08a' : '#f97316';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(-18, -18);   // back cranium
-    ctx.quadraticCurveTo(4, -28, 22, -14); // heavy brow crest facing right
-    ctx.lineTo(28, -2);     // sharp nasal / visor ridge
-    ctx.lineTo(22, 10);     // upper jaw
-    ctx.lineTo(6, 14);      // cheek guard
-    ctx.lineTo(-16, 10);    // heavy neck plate
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(22, -50);
+    ctx.quadraticCurveTo(10, -8, 18, 44);
+    ctx.quadraticCurveTo(10, 80, 4 + w3 * 0.4, 98);
     ctx.stroke();
 
-    // Roaring fiery lower jaw (opens dynamically during spells!)
-    const jawDrop = 3 + d.jawOpen * 8;
-    ctx.fillStyle = '#f97316';
-    ctx.beginPath();
-    ctx.moveTo(8, 7);
-    ctx.lineTo(24, 6);
-    ctx.lineTo(20, 8 + jawDrop);
-    ctx.lineTo(8, 10 + jawDrop * 0.6);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#150c1f';
-    ctx.strokeStyle = '#d4a656';
+    // Deep sculpted cloth fold shadow lines inside the giant cape
+    ctx.strokeStyle = 'rgba(212, 166, 86, 0.22)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(4, 10);
-    ctx.lineTo(22, 10 + jawDrop);
-    ctx.lineTo(12, 18 + jawDrop);
-    ctx.lineTo(-4, 14);
+    ctx.moveTo(-16, -42);
+    ctx.quadraticCurveTo(-28, 22, -44 - windShift * 0.3 + w1 * 0.6, 98);
+    ctx.moveTo(-36, -34);
+    ctx.quadraticCurveTo(-58 - windShift * 0.3, 24, -84 - windShift * 0.75 + w2 * 0.8, 92);
+    ctx.stroke();
+
+    // 10. Colossal Layered Obsidian-Gold Shoulder Pauldron & Mantle Clasp (gives unmistakable bulky silhouette!)
+    const pauldronGrad = ctx.createLinearGradient(-46, -68, 26, -12);
+    pauldronGrad.addColorStop(0, '#44243e');
+    pauldronGrad.addColorStop(0.5, '#1e1024');
+    pauldronGrad.addColorStop(1, '#0c0614');
+    ctx.fillStyle = pauldronGrad;
+    ctx.strokeStyle = '#e7c078';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-48, -42);
+    ctx.quadraticCurveTo(-30, -74, 8, -62);
+    ctx.lineTo(28, -44);
+    ctx.quadraticCurveTo(14, -18, -14, -16);
+    ctx.quadraticCurveTo(-40, -18, -48, -42);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Fierce Glowing Molten Eyes looking RIGHT toward the advancing army!
-    ctx.shadowColor = '#fbbf24';
-    ctx.shadowBlur = 12 + d.eyeFlare * 16;
-    ctx.fillStyle = d.eyeFlare > 0.35 ? '#ffffff' : '#fde047';
-    // Main near-side fierce angled eye
+    // Secondary overlapping lower pauldron plate
+    ctx.fillStyle = '#180c20';
     ctx.beginPath();
-    ctx.moveTo(5, -6);
-    ctx.lineTo(17, -9);
-    ctx.lineTo(14, -2);
-    ctx.lineTo(6, -2);
+    ctx.moveTo(-44, -28);
+    ctx.quadraticCurveTo(-18, -36, 16, -24);
+    ctx.lineTo(8, -6);
+    ctx.quadraticCurveTo(-24, -4, -44, -28);
     ctx.closePath();
     ctx.fill();
-    // Far-side eye glint along right cheek contour (reinforces 3/4 turn!)
-    ctx.fillStyle = '#f87171';
+    ctx.stroke();
+
+    // Jagged backward-sweeping pauldron spikes
+    ctx.fillStyle = '#1c0f24';
+    ctx.strokeStyle = '#e7c078';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(23, -7, 3.2, 1.8, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-    // Forehead sovereign third eye rune
+    ctx.moveTo(-36, -54); ctx.lineTo(-62, -76); ctx.lineTo(-22, -62); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-44, -36); ctx.lineTo(-68, -46); ctx.lineTo(-34, -26); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Glowing golden cloak clasp gem at collarbone
     ctx.fillStyle = '#fef08a';
     ctx.beginPath();
-    ctx.ellipse(15, -16, 2.2, 3.8, 0.2, 0, Math.PI * 2);
+    ctx.arc(20, -48, 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // 9. Colossal Foreground Spiked Pauldron (anchoring the bulky upper shoulder!)
-    ctx.fillStyle = '#241428';
-    ctx.strokeStyle = '#e7c078';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-42, -48);
-    ctx.lineTo(-16, -62);
-    ctx.lineTo(6, -42);
-    ctx.lineTo(0, -18);
-    ctx.lineTo(-34, -22);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Pauldron magma crest + spike
-    ctx.fillStyle = '#1b0f22';
-    ctx.beginPath();
-    ctx.moveTo(-36, -46);
-    ctx.lineTo(-50, -64);
-    ctx.lineTo(-22, -56);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
     ctx.restore(); // end torso lean transform
 
-    // 10. Foreground (Near-Side) 3 Massive Bulky Arms
-    for (let i = 3; i < 6; i++) {
-      drawBulkyArm(ctx, getArmPose(i));
-    }
+    // 11. Orbiting Obsidian Runic Spell Sigils floating ahead of the cloaked Demon Lord
+    drawOrbitingSigils(ctx);
   }
 
   /* ---------- Marching PNG Mob Renderer ---------- */
@@ -3262,11 +3110,11 @@
     ARENA.demon.bodyDrop = 0;
     ARENA.demon.lean = 0.08;
     ARENA.demon.aimAngle = 0;
-    ARENA.demon.jawOpen = 0;
+    ARENA.demon.capeWhip = 0;
     ARENA.demon.castType = 'idle';
     ARENA.demon.castTimer = 0;
     ARENA.demon.eyeFlare = 0;
-    ARENA.demon.armKick = [0, 0, 0, 0, 0, 0];
+    ARENA.demon.sigilPulse = [0, 0, 0, 0];
 
     if (ARENA.spawnQueue.length > 0) spawnMob(ARENA.spawnQueue.shift());
     if (ARENA.spawnQueue.length > 0) {
