@@ -8,7 +8,7 @@ const CORE_ASSETS = [
   './styles.css',
   './app.js',
   './manifest.webmanifest',
-  './icon/icon-512.png',
+  './icons/icon-512.png',
   './data/economy_config.json',
   './data/subjects.json',
   './data/questions.json',
